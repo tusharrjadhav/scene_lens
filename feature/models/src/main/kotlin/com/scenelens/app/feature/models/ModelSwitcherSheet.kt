@@ -454,6 +454,35 @@ private fun ModelSlotCard(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
+          if (asset != null && asset.slot == ModelSlot.LITERT_LM_MODEL) {
+            Surface(
+              shape = CircleShape,
+              color = if (asset.supportsNativeVision) {
+                MaterialTheme.colorScheme.primaryContainer
+              } else {
+                MaterialTheme.colorScheme.secondaryContainer
+              },
+              modifier = Modifier.padding(top = 6.dp),
+            ) {
+              Text(
+                text = stringResource(
+                  if (asset.supportsNativeVision) {
+                    R.string.litertlm_capability_vision
+                  } else {
+                    R.string.litertlm_capability_text_only
+                  },
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = if (asset.supportsNativeVision) {
+                  MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                  MaterialTheme.colorScheme.onSecondaryContainer
+                },
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+              )
+            }
+          }
         }
         if (asset != null && !anyImportRunning) {
           IconButton(onClick = onRemove) {

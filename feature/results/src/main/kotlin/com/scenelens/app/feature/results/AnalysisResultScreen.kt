@@ -52,6 +52,7 @@ fun AnalysisResultScreen(
   onNewImage: () -> Unit,
   modifier: Modifier = Modifier,
   isLiteRtLmReady: Boolean = false,
+  isNativeVisionLlm: Boolean = false,
   questionAnswer: SceneQuestionAnswer? = null,
   onAskQuestion: (String) -> Unit = {},
   onCancelQuestion: () -> Unit = {},
@@ -117,6 +118,7 @@ fun AnalysisResultScreen(
       item {
         SceneQuestionCard(
           isLiteRtLmReady = isLiteRtLmReady,
+          isNativeVisionLlm = isNativeVisionLlm,
           questionAnswer = questionAnswer,
           canSpeak = canSpeak,
           onAskQuestion = onAskQuestion,

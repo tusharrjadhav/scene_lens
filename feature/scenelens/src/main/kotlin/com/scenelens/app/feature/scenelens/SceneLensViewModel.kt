@@ -150,7 +150,8 @@ class SceneLensViewModel(
   }
 
   fun askQuestion(question: String) {
-    val sceneJson = _uiState.value.analysis?.rawSceneJson ?: return
+    val analysis = _uiState.value.analysis ?: return
+    val sceneJson = analysis.rawSceneJson ?: return
     val trimmed = question.trim()
     if (trimmed.isEmpty()) return
 
@@ -172,6 +173,7 @@ class SceneLensViewModel(
           sceneJson = sceneJson,
           question = trimmed,
           backend = backend,
+          image = analysis.image,
         ).collect { chunk ->
           builder.append(chunk)
           _uiState.update { state ->

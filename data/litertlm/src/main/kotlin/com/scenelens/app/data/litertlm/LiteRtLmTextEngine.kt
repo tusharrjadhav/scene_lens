@@ -1,8 +1,10 @@
 package com.scenelens.app.data.litertlm
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.util.Log
 import com.google.ai.edge.litertlm.Backend
+import com.google.ai.edge.litertlm.Content
 import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.Conversation
 import com.google.ai.edge.litertlm.ConversationConfig
@@ -12,6 +14,7 @@ import com.google.ai.edge.litertlm.SamplerConfig
 import com.scenelens.app.domain.AskSceneQuestionUseCase
 import com.scenelens.app.domain.ModelRepository
 import com.scenelens.app.domain.model.AcceleratorBackend
+import com.scenelens.app.domain.model.SceneSummaryResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.channels.awaitClose
@@ -42,18 +45,35 @@ class LiteRtLmTextEngine(
   private var loadedModelKey: String? = null
   private var activeSceneKey: String? = null
   private var activeBackend: AcceleratorBackend? = null
+  private var activeVisionBackend: AcceleratorBackend? = null
+  private var activeHasNativeVision: Boolean = false
 
   override suspend fun summarizeScene(
     sceneJson: String,
     backend: AcceleratorBackend,
-  ): String = mutex.withLock {
+    image: Bitmap?,
+  ): SceneSummaryResult = mutex.withLock {
     withContext(dispatcher) {
       val loadedEngine = ensureEngineLoaded(backend)
-      val prompt = ScenePromptFormatter.buildSummaryPrompt(sceneJson)
+      val useNativeVision = image != null && activeHasNativeVision
       var tempConversation: Conversation? = null
       try {
-        tempConversation = loadedEngine.createConversation(createConversationConfig())
-        tempConversation.sendMessage(prompt).toString().trim()
+        tempConversation = loadedEngine.createConversation(createConversationConfig(useNativeVision))
+        val response = if (useNativeVision) {
+          val imageBytes = LiteRtLmImageEncoder.encodePng(checkNotNull(image))
+          val contents = Contents.of(
+            Content.ImageBytes(imageBytes),
+            Content.Text(ScenePromptFormatter.buildVisionSummaryPrompt(sceneJson)),
+          )
+          tempConversation.sendMessage(contents).toString().trim()
+        } else {
+          val prompt = ScenePromptFormatter.buildSummaryPrompt(sceneJson)
+          tempConversation.sendMessage(prompt).toString().trim()
+        }
+        SceneSummaryResult(
+          summary = response,
+          usedNativeVision = useNativeVision,
+        )
       } finally {
         tempConversation?.close()
       }
@@ -64,30 +84,47 @@ class LiteRtLmTextEngine(
     sceneJson: String,
     question: String,
     backend: AcceleratorBackend,
+    image: Bitmap?,
   ): Flow<String> = callbackFlow {
     require(question.isNotBlank()) { "Please enter a question about the scene." }
 
     mutex.withLock {
       val loadedEngine = ensureEngineLoaded(backend)
-      val isSameScene = activeSceneKey == sceneJson && conversation != null
+      val useNativeVision = image != null && activeHasNativeVision
+      val sceneKey = "${useNativeVision}:${image?.let(System::identityHashCode) ?: 0}:$sceneJson"
+      val isSameScene = activeSceneKey == sceneKey && conversation != null
       val activeConversation = if (isSameScene) {
         checkNotNull(conversation)
       } else {
         closeConversationSafely()
-        loadedEngine.createConversation(createConversationConfig()).also {
+        loadedEngine.createConversation(createConversationConfig(useNativeVision)).also {
           conversation = it
-          activeSceneKey = sceneJson
+          activeSceneKey = sceneKey
         }
       }
 
-      val prompt = if (isSameScene) {
-        ScenePromptFormatter.buildFollowUpQuestionPrompt(question)
-      } else {
-        ScenePromptFormatter.buildInitialQuestionPrompt(sceneJson, question)
-      }
-
       try {
-        activeConversation.sendMessageAsync(prompt).collect { chunk ->
+        val stream = when {
+          isSameScene && useNativeVision -> activeConversation.sendMessageAsync(
+            ScenePromptFormatter.buildVisionFollowUpQuestionPrompt(question),
+          )
+          isSameScene -> activeConversation.sendMessageAsync(
+            ScenePromptFormatter.buildFollowUpQuestionPrompt(question),
+          )
+          useNativeVision -> {
+            val imageBytes = LiteRtLmImageEncoder.encodePng(checkNotNull(image))
+            val contents = Contents.of(
+              Content.ImageBytes(imageBytes),
+              Content.Text(ScenePromptFormatter.buildVisionInitialQuestionPrompt(sceneJson, question)),
+            )
+            activeConversation.sendMessageAsync(contents)
+          }
+          else -> activeConversation.sendMessageAsync(
+            ScenePromptFormatter.buildInitialQuestionPrompt(sceneJson, question),
+          )
+        }
+
+        stream.collect { chunk ->
           val text = chunk.toString()
           if (text.isNotEmpty()) {
             trySend(text)
@@ -133,28 +170,38 @@ class LiteRtLmTextEngine(
 
     releaseInternal()
 
+    val capabilities = LiteRtLmModelInspector.inspect(modelFile.absolutePath)
+    val attempts = LiteRtLmModelInspector.buildInitPlan(requestedBackend, capabilities)
     val cachePath = File(appContext.cacheDir, "litertlm").apply { mkdirs() }.absolutePath
-    val backendsToTry = when (requestedBackend) {
-      AcceleratorBackend.GPU -> listOf(AcceleratorBackend.GPU, AcceleratorBackend.CPU)
-      AcceleratorBackend.CPU -> listOf(AcceleratorBackend.CPU)
-    }
 
     var lastError: Exception? = null
-    for (candidate in backendsToTry) {
+    for (attempt in attempts) {
       try {
         val config = EngineConfig(
           modelPath = modelFile.absolutePath,
-          backend = candidate.toLiteRtBackend(),
+          backend = attempt.textBackend.toLiteRtBackend(),
+          visionBackend = attempt.visionBackend?.toLiteRtBackend(),
+          maxNumImages = if (attempt.visionBackend != null) 1 else null,
           cacheDir = cachePath,
         )
         // Store engine only after initialize() returns; calling close() after failed init throws.
         val initialized = Engine(config).also { it.initialize() }
         engine = initialized
         loadedModelKey = desiredKey
-        activeBackend = candidate
+        activeBackend = attempt.textBackend
+        activeVisionBackend = attempt.visionBackend
+        activeHasNativeVision = attempt.visionBackend != null
+        Log.i(
+          TAG,
+          "LiteRT-LM initialized ${modelFile.name} (text=${attempt.textBackend}, vision=${attempt.visionBackend ?: "OFF"})",
+        )
         return initialized
       } catch (error: Exception) {
-        Log.w(TAG, "LiteRT-LM init failed on $candidate for ${modelFile.name}", error)
+        Log.w(
+          TAG,
+          "LiteRT-LM init failed on text=${attempt.textBackend}, vision=${attempt.visionBackend} for ${modelFile.name}",
+          error,
+        )
         lastError = error
         if (LiteRtLmErrorFormatter.isTruncatedOrCorruptFileError(error)) {
           break
@@ -168,8 +215,14 @@ class LiteRtLmTextEngine(
     )
   }
 
-  private fun createConversationConfig(): ConversationConfig = ConversationConfig(
-    systemInstruction = Contents.of(ScenePromptFormatter.SYSTEM_INSTRUCTION),
+  private fun createConversationConfig(useNativeVision: Boolean): ConversationConfig = ConversationConfig(
+    systemInstruction = Contents.of(
+      if (useNativeVision) {
+        ScenePromptFormatter.VISION_SYSTEM_INSTRUCTION
+      } else {
+        ScenePromptFormatter.SYSTEM_INSTRUCTION
+      },
+    ),
     samplerConfig = SamplerConfig(
       topK = 20,
       topP = 0.9,
@@ -191,6 +244,8 @@ class LiteRtLmTextEngine(
     engine = null
     loadedModelKey = null
     activeBackend = null
+    activeVisionBackend = null
+    activeHasNativeVision = false
     runCatching { currentEngine.close() }
   }
 

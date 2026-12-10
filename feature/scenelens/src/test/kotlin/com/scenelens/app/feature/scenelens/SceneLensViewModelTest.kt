@@ -1,5 +1,6 @@
 package com.scenelens.app.feature.scenelens
 
+import android.graphics.Bitmap
 import android.net.Uri
 import com.scenelens.app.domain.AnalyzeSceneUseCase
 import com.scenelens.app.domain.AskSceneQuestionUseCase
@@ -11,6 +12,7 @@ import com.scenelens.app.domain.model.ModelProvisioningState
 import com.scenelens.app.domain.model.ModelSlot
 import com.scenelens.app.domain.model.SceneAnalysis
 import com.scenelens.app.domain.model.SceneAnalysisEngine
+import com.scenelens.app.domain.model.SceneSummaryResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -144,6 +146,7 @@ private class FakeAskSceneQuestion(
     sceneJson: String,
     question: String,
     backend: AcceleratorBackend,
+    image: Bitmap?,
   ): Flow<String> {
     lastBackend = backend
     return flowOf(*chunks.toTypedArray())
@@ -152,7 +155,11 @@ private class FakeAskSceneQuestion(
   override suspend fun summarizeScene(
     sceneJson: String,
     backend: AcceleratorBackend,
-  ): String = chunks.joinToString("")
+    image: Bitmap?,
+  ): SceneSummaryResult = SceneSummaryResult(
+    summary = chunks.joinToString(""),
+    usedNativeVision = image != null,
+  )
 
   override suspend fun release() {
     released = true

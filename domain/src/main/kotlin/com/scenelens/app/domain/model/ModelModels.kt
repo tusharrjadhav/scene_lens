@@ -21,6 +21,12 @@ data class LocalModelAsset(
   val fileName: String,
   val absolutePath: String,
   val sizeBytes: Long,
+  val supportsNativeVision: Boolean = false,
+)
+
+data class SceneSummaryResult(
+  val summary: String,
+  val usedNativeVision: Boolean = false,
 )
 
 data class ModelProvisioningState(

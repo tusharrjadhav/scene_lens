@@ -38,4 +38,5 @@ data class SceneAnalysis(
   val items: List<DetectedItem>,
   val engineUsed: SceneAnalysisEngine = SceneAnalysisEngine.ML_KIT,
   val rawSceneJson: String? = null,
+  val usedNativeVisionLlm: Boolean = false,
 )

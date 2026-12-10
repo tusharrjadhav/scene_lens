@@ -49,6 +49,7 @@ import com.scenelens.app.domain.model.SceneQuestionAnswer
 @Composable
 internal fun SceneQuestionCard(
   isLiteRtLmReady: Boolean,
+  isNativeVisionLlm: Boolean,
   questionAnswer: SceneQuestionAnswer?,
   canSpeak: Boolean,
   onAskQuestion: (String) -> Unit,
@@ -86,7 +87,13 @@ internal fun SceneQuestionCard(
             modifier = Modifier.semantics { heading() },
           )
           Text(
-            text = stringResource(R.string.ask_scene_subtitle),
+            text = stringResource(
+              if (isNativeVisionLlm) {
+                R.string.ask_scene_subtitle_vision
+              } else {
+                R.string.ask_scene_subtitle
+              },
+            ),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )

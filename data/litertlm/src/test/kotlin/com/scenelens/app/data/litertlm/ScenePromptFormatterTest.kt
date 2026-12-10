@@ -29,4 +29,20 @@ class ScenePromptFormatterTest {
     assertTrue(prompt.contains("text-to-speech"))
     assertTrue(prompt.contains("{\"scene\":{\"setting\":\"desk\"}}"))
   }
+
+  @Test
+  fun visionPrompts_prioritizeDirectImageObservationOverMirageHints() {
+    assertTrue(ScenePromptFormatter.VISION_SYSTEM_INSTRUCTION.contains("directly viewing the user's image"))
+    assertTrue(ScenePromptFormatter.VISION_SYSTEM_INSTRUCTION.contains("trust the image"))
+
+    val summaryPrompt = ScenePromptFormatter.buildVisionSummaryPrompt("{\"objects\":[]}")
+    assertTrue(summaryPrompt.contains("Look directly at the attached image"))
+
+    val questionPrompt = ScenePromptFormatter.buildVisionInitialQuestionPrompt(
+      sceneJson = "{\"objects\":[]}",
+      question = "How many apples are in this image?",
+    )
+    assertTrue(questionPrompt.contains("Question: How many apples are in this image?"))
+    assertTrue(questionPrompt.contains("trust the image"))
+  }
 }

@@ -19,6 +19,7 @@ import java.io.File
 class LocalModelStore(
   context: Context,
   private val isMirageNativeAvailable: () -> Boolean,
+  private val liteRtLmSupportsVision: (String) -> Boolean = { false },
   private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : ModelRepository {
   private val appContext = context.applicationContext
@@ -84,6 +85,8 @@ class LocalModelStore(
         fileName = destination.name,
         absolutePath = destination.absolutePath,
         sizeBytes = destination.length(),
+        supportsNativeVision = slot == ModelSlot.LITERT_LM_MODEL &&
+          liteRtLmSupportsVision(destination.absolutePath),
       )
       _provisioningState.value = readCurrentState()
       asset
@@ -131,6 +134,8 @@ class LocalModelStore(
       fileName = match.name,
       absolutePath = match.absolutePath,
       sizeBytes = match.length(),
+      supportsNativeVision = slot == ModelSlot.LITERT_LM_MODEL &&
+        liteRtLmSupportsVision(match.absolutePath),
     )
   }
 

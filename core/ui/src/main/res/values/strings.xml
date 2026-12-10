@@ -67,8 +67,8 @@
     <string name="engine_mirage_badge">22 MB · Cactus</string>
     <string name="engine_mirage_llm_name">Mirage + LiteRT-LM</string>
     <string name="engine_mirage_llm_short">Mirage + LLM</string>
-    <string name="engine_mirage_llm_summary">Mirage builds a structured scene JSON record, then a local LiteRT-LM text model summarizes it and answers follow-up questions.</string>
-    <string name="engine_mirage_llm_badge">Vision → LLM</string>
+    <string name="engine_mirage_llm_summary">Mirage detects bounding boxes and OCR, while LiteRT-LM summarizes and answers questions—viewing the image directly when using a native vision model, or reading Mirage JSON for text-only models.</string>
+    <string name="engine_mirage_llm_badge">Vision + LLM</string>
     <string name="engine_status_ready">Ready</string>
     <string name="engine_status_setup_needed">Setup needed</string>
     <string name="engine_status_abi_unsupported">ARM64 required</string>
@@ -79,8 +79,10 @@
     <string name="local_model_files_subtitle">Import local weights directly from device storage. Files stay in app-private storage and are never backed up or uploaded.</string>
     <string name="mirage_weights_title">Mirage weights (mirage.cact)</string>
     <string name="mirage_weights_hint">~22 MB from Cactus-Compute/mirage</string>
-    <string name="litertlm_weights_title">LiteRT-LM text model (.litertlm)</string>
-    <string name="litertlm_weights_hint">e.g. Gemma3-1B-IT or Qwen3-0.6B from litert-community</string>
+    <string name="litertlm_weights_title">LiteRT-LM model (.litertlm)</string>
+    <string name="litertlm_weights_hint">e.g. Gemma 4 E2B (native vision) or Gemma3-1B-IT (text-only) from litert-community</string>
+    <string name="litertlm_capability_vision">Native vision + text</string>
+    <string name="litertlm_capability_text_only">Text only · reads Mirage JSON</string>
     <string name="model_not_imported">Not imported yet</string>
     <string name="import_model">Import</string>
     <string name="replace_model">Replace</string>
@@ -88,11 +90,12 @@
     <string name="importing_model">Copying model to private storage…</string>
     <string name="cactus_abi_ready">Cactus native engine linked (arm64-v8a)</string>
     <string name="cactus_abi_missing">Cactus native engine requires an arm64-v8a device (current: %1$s). ML Kit remains available here.</string>
-    <string name="memory_boundary_note">Memory &amp; accuracy note: Mirage + LiteRT-LM keeps ~22 MB + the .litertlm model in RAM together. The text model reads Mirage\'s JSON, not raw pixels, so details missed by Mirage cannot be recovered.</string>
+    <string name="memory_boundary_note">Memory &amp; accuracy note: Mirage + LiteRT-LM keeps ~22 MB + the .litertlm model in RAM together. Native vision models (such as Gemma 4 E2B) inspect the image directly; text-only models read Mirage\'s JSON record.</string>
     <string name="adb_hint">Developer tip: You can also push files via adb into app-private files/models/ and reopen this sheet.</string>
     <string name="engine_used_badge">Analyzed with %1$s</string>
     <string name="ask_scene_title">Ask about this scene</string>
     <string name="ask_scene_subtitle">LiteRT-LM answers locally from Mirage\'s structured JSON record.</string>
+    <string name="ask_scene_subtitle_vision">LiteRT-LM inspects this image directly on-device (native vision model).</string>
     <string name="ask_scene_placeholder">Ask a question about what Mirage found…</string>
     <string name="ask_scene_send">Ask</string>
     <string name="ask_scene_stop">Stop</string>

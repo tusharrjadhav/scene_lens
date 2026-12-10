@@ -125,6 +125,7 @@ internal fun SceneLensScreen(
         onNewImage = onChoosePhoto,
         modifier = contentModifier,
         isLiteRtLmReady = uiState.provisioning.liteRtLmModel != null,
+        isNativeVisionLlm = uiState.provisioning.liteRtLmModel?.supportsNativeVision == true,
         questionAnswer = uiState.questionAnswer,
         onAskQuestion = onAskQuestion,
         onCancelQuestion = onCancelQuestion,
