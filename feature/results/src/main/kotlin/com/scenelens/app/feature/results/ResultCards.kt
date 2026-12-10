@@ -8,7 +8,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.Card
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
@@ -18,9 +21,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.scenelens.app.core.ui.R
@@ -128,6 +136,64 @@ internal fun RecognizedTextCard(
         }
       }
       Text(text, style = MaterialTheme.typography.bodyLarge)
+    }
+  }
+}
+
+@Composable
+internal fun MirageJsonCard(
+  rawJson: String,
+  onCopy: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  var expanded by rememberSaveable { mutableStateOf(false) }
+  Card(modifier = modifier.fillMaxWidth()) {
+    Column(
+      modifier = Modifier.padding(16.dp),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Row(
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          modifier = Modifier.weight(1f),
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.Code,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+          )
+          Text(
+            text = stringResource(R.string.mirage_json_title),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+          )
+        }
+        IconButton(onClick = onCopy) {
+          Icon(
+            imageVector = Icons.Rounded.ContentCopy,
+            contentDescription = stringResource(R.string.copy_json),
+          )
+        }
+        IconButton(onClick = { expanded = !expanded }) {
+          Icon(
+            imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+            contentDescription = stringResource(if (expanded) R.string.hide_json else R.string.show_json),
+          )
+        }
+      }
+      if (expanded) {
+        Text(
+          text = rawJson,
+          style = MaterialTheme.typography.bodySmall,
+          fontFamily = FontFamily.Monospace,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
     }
   }
 }

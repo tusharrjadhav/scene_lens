@@ -17,9 +17,14 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.scenelens.app.core.ui.R
+import com.scenelens.app.core.ui.nameResource
+import com.scenelens.app.domain.model.SceneAnalysisEngine
 
 @Composable
-internal fun AnalysisProgress(modifier: Modifier = Modifier) {
+internal fun AnalysisProgress(
+  selectedEngine: SceneAnalysisEngine,
+  modifier: Modifier = Modifier,
+) {
   Column(
     modifier = modifier
       .fillMaxSize()
@@ -34,6 +39,15 @@ internal fun AnalysisProgress(modifier: Modifier = Modifier) {
       modifier = Modifier.padding(top = 16.dp),
     )
     Text(
+      text = stringResource(
+        R.string.engine_used_badge,
+        stringResource(selectedEngine.nameResource()),
+      ),
+      style = MaterialTheme.typography.labelLarge,
+      color = MaterialTheme.colorScheme.primary,
+      modifier = Modifier.padding(top = 6.dp),
+    )
+    Text(
       text = stringResource(R.string.analyzing_private),
       style = MaterialTheme.typography.bodyMedium,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -41,3 +55,4 @@ internal fun AnalysisProgress(modifier: Modifier = Modifier) {
     )
   }
 }
+

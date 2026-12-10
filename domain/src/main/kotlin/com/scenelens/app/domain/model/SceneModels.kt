@@ -36,4 +36,6 @@ data class SceneAnalysis(
   val details: List<String>,
   val recognizedText: String?,
   val items: List<DetectedItem>,
+  val engineUsed: SceneAnalysisEngine = SceneAnalysisEngine.ML_KIT,
+  val rawSceneJson: String? = null,
 )

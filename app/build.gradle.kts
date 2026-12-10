@@ -49,6 +49,8 @@ dependencies {
   implementation(platform(libs.androidx.compose.bom))
   implementation(project(":domain"))
   implementation(project(":data:analysis"))
+  implementation(project(":data:mirage"))
+  implementation(project(":data:litertlm"))
   implementation(project(":core:ui"))
   implementation(project(":feature:scenelens"))
 

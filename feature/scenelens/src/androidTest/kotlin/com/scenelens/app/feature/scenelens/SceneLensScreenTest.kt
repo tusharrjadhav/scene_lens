@@ -27,5 +27,11 @@ class SceneLensScreenTest {
     composeTestRule
       .onNodeWithText(composeTestRule.activity.getString(R.string.choose_photo))
       .assertIsDisplayed()
+    composeTestRule
+      .onNodeWithText(composeTestRule.activity.getString(R.string.models_action))
+      .assertIsDisplayed()
+    composeTestRule
+      .onNodeWithText(composeTestRule.activity.getString(R.string.switch_model))
+      .assertIsDisplayed()
   }
 }

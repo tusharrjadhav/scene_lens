@@ -49,6 +49,7 @@ fun HomeScreen(
   onTakePhoto: () -> Unit,
   onChoosePhoto: () -> Unit,
   modifier: Modifier = Modifier,
+  engineSelector: @Composable () -> Unit = {},
 ) {
   LazyColumn(
     modifier = modifier.fillMaxSize(),
@@ -59,6 +60,7 @@ fun HomeScreen(
     verticalArrangement = Arrangement.spacedBy(20.dp),
   ) {
     item { Intro() }
+    item { engineSelector() }
     item {
       StartImageCard(
         onTakePhoto = onTakePhoto,

@@ -31,6 +31,7 @@ dependencies {
   implementation(project(":core:ui"))
   implementation(project(":feature:camera"))
   implementation(project(":feature:home"))
+  implementation(project(":feature:models"))
   implementation(project(":feature:results"))
   implementation(libs.androidx.activity.compose)
   implementation(libs.androidx.lifecycle.runtime.compose)

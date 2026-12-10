@@ -13,8 +13,11 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ElevatedButton
 import androidx.compose.material3.FilterChip
@@ -33,7 +36,9 @@ import androidx.compose.ui.unit.dp
 import com.scenelens.app.core.ui.R
 import com.scenelens.app.core.ui.SceneLensUiTokens
 import com.scenelens.app.core.ui.labelResource
+import com.scenelens.app.core.ui.nameResource
 import com.scenelens.app.domain.model.SceneAnalysis
+import com.scenelens.app.domain.model.SceneQuestionAnswer
 
 @Composable
 fun AnalysisResultScreen(
@@ -46,6 +51,11 @@ fun AnalysisResultScreen(
   onSelectItem: (String) -> Unit,
   onNewImage: () -> Unit,
   modifier: Modifier = Modifier,
+  isLiteRtLmReady: Boolean = false,
+  questionAnswer: SceneQuestionAnswer? = null,
+  onAskQuestion: (String) -> Unit = {},
+  onCancelQuestion: () -> Unit = {},
+  onOpenModelSwitcher: () -> Unit = {},
 ) {
   val selectedItem = analysis.items.firstOrNull { it.id == selectedItemId }
   LazyColumn(
@@ -63,6 +73,29 @@ fun AnalysisResultScreen(
       )
     }
     item {
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 20.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        AssistChip(
+          onClick = onOpenModelSwitcher,
+          label = {
+            Text(
+              stringResource(
+                R.string.engine_used_badge,
+                stringResource(analysis.engineUsed.nameResource()),
+              ),
+            )
+          },
+          leadingIcon = { Icon(Icons.Rounded.Memory, contentDescription = null) },
+          trailingIcon = { Icon(Icons.Rounded.Tune, contentDescription = null) },
+          modifier = Modifier.heightIn(min = SceneLensUiTokens.MinimumTouchTarget),
+        )
+      }
+    }
+    item {
       ResultSummary(
         summary = analysis.summary,
         canSpeak = canSpeak,
@@ -77,6 +110,27 @@ fun AnalysisResultScreen(
           modifier = Modifier.padding(horizontal = 20.dp),
           onSpeak = onSpeak,
           canSpeak = canSpeak,
+        )
+      }
+    }
+    analysis.rawSceneJson?.let { sceneJson ->
+      item {
+        SceneQuestionCard(
+          isLiteRtLmReady = isLiteRtLmReady,
+          questionAnswer = questionAnswer,
+          canSpeak = canSpeak,
+          onAskQuestion = onAskQuestion,
+          onCancelQuestion = onCancelQuestion,
+          onSpeak = onSpeak,
+          onOpenModelSwitcher = onOpenModelSwitcher,
+          modifier = Modifier.padding(horizontal = 20.dp),
+        )
+      }
+      item {
+        MirageJsonCard(
+          rawJson = sceneJson,
+          onCopy = { onCopy(sceneJson) },
+          modifier = Modifier.padding(horizontal = 20.dp),
         )
       }
     }

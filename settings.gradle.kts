@@ -36,9 +36,12 @@ include(
   ":app",
   ":domain",
   ":data:analysis",
+  ":data:mirage",
+  ":data:litertlm",
   ":core:ui",
   ":feature:camera",
   ":feature:home",
+  ":feature:models",
   ":feature:results",
   ":feature:scenelens",
 )

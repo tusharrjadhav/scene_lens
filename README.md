@@ -4,20 +4,21 @@ SceneLens is a privacy-first Android visual assistant built with Kotlin and Jetp
 
 The project deliberately has no `INTERNET` permission. The current MVP bundles the ML Kit image-labeling and Latin OCR models; no account, upload, analytics, or cloud inference is required.
 
-## Current MVP
+## Current capabilities
 
 - Camera capture with contextual camera permission rationale
 - Android system photo picker without broad storage permission
-- On-device image labeling and object detection
-- On-device OCR for readable Latin-script text
-- Concise scene summary and detailed, confidence-aware results
+- Runtime model switcher supporting three offline engines:
+  - **ML Kit On-Device** (built-in object detection, image labeling, and Latin OCR)
+  - **Mirage (Cactus)** (`mirage.cact` via C++ JNI + Cactus `4.2.2` `libcactus.a` on `arm64-v8a`)
+  - **Mirage + LiteRT-LM** (structured Mirage scene JSON piped into a local `.litertlm` text model such as Gemma 3 1B IT with GPU/CPU toggle and streaming follow-up Q&A)
+- Offline local model file import via Android Storage Access Framework (`OpenDocument`) into app-private `files/models/` (or via `adb push` to `files/models/mirage/` and `files/models/litertlm/`)
+- Concise scene summary, detailed confidence-aware results, and collapsible Mirage JSON inspector
 - Tappable detected-item chips and bounding-box highlights
 - Text-to-speech with an immediate stop action
 - `48dp`+ controls, heading semantics, live-region progress, and descriptive labels
 - Camera captures deleted from app-private cache after analysis
 - Device backups and image-data transfer disabled
-
-The current summary is assembled from visual-label and object results. A vision-language description model is planned for a later phase.
 
 ## Product documents
 
@@ -31,18 +32,18 @@ The current summary is assembled from visual-label and object results. A vision-
 Requirements:
 
 - JDK 17
-- Android SDK 37
-- Android device or emulator running API 26+
+- Android SDK 37 + NDK `28.2.13676358` + CMake
+- Android device or emulator running API 26+ (`arm64-v8a` required for Cactus Mirage native inference)
 
 ```bash
 ./gradlew assembleDebug
 ./gradlew testDebugUnitTest
 ```
 
-The project uses real Gradle module boundaries for `domain`, `data:analysis`,
-`core:ui`, `feature:camera`, `feature:home`, `feature:results`, and
-`feature:scenelens`. The `app` module is the composition and launcher shell.
-Module dependencies enforce that ML Kit data code and concrete infrastructure
+The project uses 11 Gradle modules: `domain`, `data:mirage`, `data:litertlm`,
+`data:analysis`, `core:ui`, `feature:camera`, `feature:home`, `feature:models`,
+`feature:results`, `feature:scenelens`, and the `app` composition shell.
+Module dependencies enforce that ML Kit, Cactus JNI, and LiteRT-LM infrastructure
 cannot leak into feature presentation code.
 
 ## Privacy posture

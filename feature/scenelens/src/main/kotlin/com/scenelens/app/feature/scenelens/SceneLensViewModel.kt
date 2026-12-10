@@ -5,8 +5,18 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.scenelens.app.domain.AnalyzeSceneUseCase
+import com.scenelens.app.domain.AskSceneQuestionUseCase
+import com.scenelens.app.domain.EnginePreferencesRepository
+import com.scenelens.app.domain.ModelRepository
+import com.scenelens.app.domain.model.AcceleratorBackend
+import com.scenelens.app.domain.model.ModelSlot
+import com.scenelens.app.domain.model.SceneAnalysisEngine
+import com.scenelens.app.domain.model.SceneQuestionAnswer
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -16,10 +26,38 @@ import java.io.File
 
 class SceneLensViewModel(
   private val analyzeScene: AnalyzeSceneUseCase,
+  private val askSceneQuestion: AskSceneQuestionUseCase,
+  private val modelRepository: ModelRepository,
+  private val enginePreferences: EnginePreferencesRepository,
 ) : ViewModel() {
-  private val _uiState = MutableStateFlow(SceneLensUiState())
+  private val _uiState = MutableStateFlow(
+    SceneLensUiState(
+      selectedEngine = enginePreferences.selectedEngine.value,
+      selectedBackend = enginePreferences.selectedBackend.value,
+      provisioning = modelRepository.provisioningState.value,
+    ),
+  )
   val uiState: StateFlow<SceneLensUiState> = _uiState.asStateFlow()
   private var analysisJob: Job? = null
+  private var questionJob: Job? = null
+
+  init {
+    viewModelScope.launch {
+      enginePreferences.selectedEngine.collect { engine ->
+        _uiState.update { it.copy(selectedEngine = engine) }
+      }
+    }
+    viewModelScope.launch {
+      enginePreferences.selectedBackend.collect { backend ->
+        _uiState.update { it.copy(selectedBackend = backend) }
+      }
+    }
+    viewModelScope.launch {
+      modelRepository.provisioningState.collect { provisioning ->
+        _uiState.update { it.copy(provisioning = provisioning) }
+      }
+    }
+  }
 
   fun openCamera() {
     _uiState.update { it.copy(isCameraOpen = true, errorMessage = null) }
@@ -29,8 +67,57 @@ class SceneLensViewModel(
     _uiState.update { it.copy(isCameraOpen = false) }
   }
 
+  fun openModelSwitcher() {
+    modelRepository.refresh()
+    _uiState.update { it.copy(isModelSheetOpen = true) }
+  }
+
+  fun closeModelSwitcher() {
+    _uiState.update { it.copy(isModelSheetOpen = false) }
+  }
+
+  fun selectEngine(engine: SceneAnalysisEngine) {
+    enginePreferences.selectEngine(engine)
+    if (engine != SceneAnalysisEngine.MIRAGE_LITERT_LM) {
+      questionJob?.cancel()
+    }
+  }
+
+  fun selectBackend(backend: AcceleratorBackend) {
+    enginePreferences.selectBackend(backend)
+  }
+
+  fun importModel(slot: ModelSlot, uri: Uri) {
+    viewModelScope.launch {
+      _uiState.update { it.copy(importingSlot = slot, errorMessage = null) }
+      try {
+        modelRepository.importModel(slot, uri)
+      } catch (cancellation: CancellationException) {
+        throw cancellation
+      } catch (error: Exception) {
+        _uiState.update {
+          it.copy(errorMessage = error.message ?: "Could not import model file.")
+        }
+      } finally {
+        _uiState.update { it.copy(importingSlot = null) }
+      }
+    }
+  }
+
+  fun removeModel(slot: ModelSlot) {
+    viewModelScope.launch {
+      if (slot == ModelSlot.LITERT_LM_MODEL) {
+        questionJob?.cancel()
+        askSceneQuestion.release()
+      }
+      modelRepository.removeModel(slot)
+    }
+  }
+
   fun analyze(uri: Uri, deleteInputAfter: Boolean = false) {
     analysisJob?.cancel()
+    questionJob?.cancel()
+    val engine = _uiState.value.selectedEngine
     analysisJob = viewModelScope.launch {
       _uiState.update {
         it.copy(
@@ -38,11 +125,12 @@ class SceneLensViewModel(
           isCameraOpen = false,
           analysis = null,
           selectedItemId = null,
+          questionAnswer = null,
           errorMessage = null,
         )
       }
       try {
-        val result = analyzeScene(uri)
+        val result = analyzeScene(uri, engine)
         _uiState.update { it.copy(isAnalyzing = false, analysis = result) }
       } catch (cancellation: CancellationException) {
         throw cancellation
@@ -61,13 +149,89 @@ class SceneLensViewModel(
     }
   }
 
+  fun askQuestion(question: String) {
+    val sceneJson = _uiState.value.analysis?.rawSceneJson ?: return
+    val trimmed = question.trim()
+    if (trimmed.isEmpty()) return
+
+    questionJob?.cancel()
+    val backend = _uiState.value.selectedBackend
+    questionJob = viewModelScope.launch {
+      _uiState.update {
+        it.copy(
+          questionAnswer = SceneQuestionAnswer(
+            question = trimmed,
+            answer = "",
+            isStreaming = true,
+          ),
+        )
+      }
+      try {
+        val builder = StringBuilder()
+        askSceneQuestion.ask(
+          sceneJson = sceneJson,
+          question = trimmed,
+          backend = backend,
+        ).collect { chunk ->
+          builder.append(chunk)
+          _uiState.update { state ->
+            state.copy(
+              questionAnswer = state.questionAnswer?.copy(
+                answer = builder.toString(),
+                isStreaming = true,
+              ),
+            )
+          }
+        }
+        _uiState.update { state ->
+          state.copy(
+            questionAnswer = state.questionAnswer?.copy(
+              answer = builder.toString().trim(),
+              isStreaming = false,
+            ),
+          )
+        }
+      } catch (cancellation: CancellationException) {
+        _uiState.update { state ->
+          state.copy(
+            questionAnswer = state.questionAnswer?.copy(isStreaming = false),
+          )
+        }
+        throw cancellation
+      } catch (error: Exception) {
+        _uiState.update { state ->
+          state.copy(
+            questionAnswer = state.questionAnswer?.copy(
+              isStreaming = false,
+              errorMessage = error.message ?: "Could not generate an answer.",
+            ),
+          )
+        }
+      }
+    }
+  }
+
+  fun cancelQuestion() {
+    questionJob?.cancel()
+  }
+
   fun selectItem(itemId: String) {
     _uiState.update { it.copy(selectedItemId = itemId) }
   }
 
   fun reset() {
     analysisJob?.cancel()
-    _uiState.update { SceneLensUiState() }
+    questionJob?.cancel()
+    _uiState.update { state ->
+      state.copy(
+        isAnalyzing = false,
+        isCameraOpen = false,
+        analysis = null,
+        selectedItemId = null,
+        questionAnswer = null,
+        errorMessage = null,
+      )
+    }
   }
 
   fun showError(message: String) {
@@ -78,15 +242,33 @@ class SceneLensViewModel(
     _uiState.update { it.copy(errorMessage = null) }
   }
 
+  override fun onCleared() {
+    analysisJob?.cancel()
+    questionJob?.cancel()
+    CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
+      askSceneQuestion.release()
+    }
+    super.onCleared()
+  }
+
   class Factory(
     private val analyzeScene: AnalyzeSceneUseCase,
+    private val askSceneQuestion: AskSceneQuestionUseCase,
+    private val modelRepository: ModelRepository,
+    private val enginePreferences: EnginePreferencesRepository,
   ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
       require(modelClass.isAssignableFrom(SceneLensViewModel::class.java)) {
         "Unknown ViewModel class: ${modelClass.name}"
       }
-      return SceneLensViewModel(analyzeScene) as T
+      return SceneLensViewModel(
+        analyzeScene = analyzeScene,
+        askSceneQuestion = askSceneQuestion,
+        modelRepository = modelRepository,
+        enginePreferences = enginePreferences,
+      ) as T
     }
   }
 }
+

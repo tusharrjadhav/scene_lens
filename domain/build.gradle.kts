@@ -17,3 +17,9 @@ android {
 kotlin {
   jvmToolchain(17)
 }
+
+dependencies {
+  api(libs.kotlinx.coroutines.core)
+
+  testImplementation(libs.junit)
+}

@@ -11,6 +11,7 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.scenelens.app.data.image.BitmapImageDecoder
 import com.scenelens.app.domain.AnalyzeSceneUseCase
 import com.scenelens.app.domain.model.SceneAnalysis
+import com.scenelens.app.domain.model.SceneAnalysisEngine
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.tasks.await
@@ -18,7 +19,10 @@ import kotlinx.coroutines.tasks.await
 class MlKitSceneAnalyzer(
   private val imageDecoder: BitmapImageDecoder,
 ) : AnalyzeSceneUseCase {
-  override suspend fun invoke(uri: Uri): SceneAnalysis {
+  override suspend fun invoke(
+    uri: Uri,
+    engine: SceneAnalysisEngine,
+  ): SceneAnalysis {
     val bitmap = imageDecoder.decode(uri)
     val inputImage = InputImage.fromBitmap(bitmap, 0)
     val objectDetector = ObjectDetection.getClient(

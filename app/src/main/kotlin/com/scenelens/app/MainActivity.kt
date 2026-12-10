@@ -22,8 +22,12 @@ class MainActivity : ComponentActivity() {
           modifier = Modifier.fillMaxSize(),
           color = MaterialTheme.colorScheme.background,
         ) {
+          val container = (application as SceneLensApplication).container
           SceneLensApp(
-            analyzeScene = (application as SceneLensApplication).container.analyzeSceneUseCase,
+            analyzeScene = container.analyzeSceneUseCase,
+            askSceneQuestion = container.askSceneQuestionUseCase,
+            modelRepository = container.modelRepository,
+            enginePreferences = container.enginePreferencesRepository,
           )
         }
       }

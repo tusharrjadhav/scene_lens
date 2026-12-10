@@ -11,12 +11,19 @@ SceneLens uses Gradle modules so dependency direction is enforced by the build s
 │   │   └── :core:ui
 │   ├── :feature:home
 │   │   └── :core:ui
+│   ├── :feature:models
+│   │   ├── :domain
+│   │   └── :core:ui
 │   ├── :feature:results
 │   │   ├── :domain
 │   │   └── :core:ui
 │   ├── :core:ui
 │   └── :domain
 ├── :data:analysis
+│   ├── :data:mirage
+│   │   └── :domain
+│   ├── :data:litertlm
+│   │   └── :domain
 │   └── :domain
 ├── :core:ui
 └── :domain
@@ -29,33 +36,46 @@ The graph has one composition root (`:app`) and no feature-to-feature dependency
 ### `:app`
 
 - Android `Application` and launcher activity
-- Process-level dependency container
+- Process-level dependency container (`DefaultAppContainer`)
 - Manifest, launcher resources, backup policy, and packaging
 
-The app shell does not contain camera, ML, or result-screen implementation. It wires `AnalyzeSceneUseCase` into the coordinator feature.
+The app shell does not contain camera, ML, Cactus JNI, LiteRT-LM, or result-screen implementation. It wires `AnalyzeSceneUseCase`, `AskSceneQuestionUseCase`, `ModelRepository`, and `EnginePreferencesRepository` into `:feature:scenelens`.
 
 ### `:domain`
 
-- Scene analysis models
-- Detection confidence and source types
-- `AnalyzeSceneUseCase`
+- Scene analysis models (`SceneAnalysis`, `DetectedItem`, `SceneAnalysisEngine`)
+- Model provisioning and hardware backend contracts (`ModelSlot`, `ModelProvisioningState`, `AcceleratorBackend`, `SceneQuestionAnswer`)
+- Use cases (`AnalyzeSceneUseCase`, `AskSceneQuestionUseCase`) and repositories (`ModelRepository`, `EnginePreferencesRepository`)
 
-This module has no dependency on ML Kit, CameraX, Compose, or application code. It currently uses Android's `Uri` and `Bitmap` platform types, which keeps the MVP practical while preserving a small, replaceable domain API.
+This module has no dependency on ML Kit, Cactus, LiteRT-LM, CameraX, Compose, or application code.
+
+### `:data:mirage`
+
+- Native C++ JNI bridge (`mirage_jni.cpp` + `CMakeLists.txt`) linked against Cactus `4.2.2` `libcactus.a` on `arm64-v8a` (with a safe stub on non-arm64 ABIs)
+- Single-thread mutex-guarded `CactusMirageEngine`
+- `Bitmap` and CameraX `RGBA_8888` to packed `RGB888` converter (`BitmapRgbConverter`)
+- Structured Mirage JSON parser (`MirageJsonParser`) mapping `0..1000` boxes to `NormalizedRect` and stripping `reasoning` traces before LLM forwarding
+
+### `:data:litertlm`
+
+- LiteRT-LM Android Kotlin SDK (`litertlm-android:0.20.1`) wrapper (`LiteRtLmTextEngine`)
+- GPU-to-CPU automatic fallback and `<uses-native-library>` declarations for `libOpenCL.so` and `libvndksupport.so`
+- Single-thread engine/conversation lifecycle management and streaming `Flow<String>` answers
+- Grounded JSON-only prompt templates (`ScenePromptFormatter`)
 
 ### `:data:analysis`
 
 - Image decoding, EXIF orientation, and downsampling
-- ML Kit object detection, image labeling, and OCR
-- ML Kit-to-domain mapping
-- Scene summary and detailed-result composition
-
-Only the analysis implementation knows ML Kit. Features receive domain models through the use-case interface.
+- ML Kit object detection, image labeling, and OCR (`MlKitSceneAnalyzer`)
+- Multi-engine router (`CompositeSceneAnalyzer`) coordinating ML Kit, Mirage, and Mirage + LiteRT-LM while releasing LLM memory when switching back to lighter engines
+- Offline SAF model importer and app-private `files/models/` store (`LocalModelStore`)
+- Persisted engine and accelerator preferences (`SharedPrefsEnginePreferences`)
 
 ### `:core:ui`
 
 - Material theme and shared typography/colors
 - Shared touch-target/action-size tokens
-- Resource-backed confidence labels and copy
+- Resource-backed confidence and engine labels/copy
 - TTS and clipboard adapters
 - Reusable camera-permission rationale UI
 
@@ -68,25 +88,32 @@ Only the analysis implementation knows ML Kit. Features receive domain models th
 
 ### `:feature:home`
 
-- Start experience
+- Start experience with an injectable `engineSelector` slot
 - Camera/gallery actions
 - Capability and privacy explanations
+
+### `:feature:models`
+
+- `ActiveEngineCard` banner for the home screen
+- `ModelSwitcherSheet` modal bottom sheet for switching between ML Kit, Mirage (Cactus), and Mirage + LiteRT-LM, selecting GPU/CPU backend, and importing/removing local `.cact` and `.litertlm` files
 
 ### `:feature:results`
 
 - Analyzed image and bounding-box overlay
+- Active engine badge with quick switcher access
 - Summary and TTS controls
 - Tappable detections and confidence cards
+- Streaming LiteRT-LM follow-up Q&A card (`SceneQuestionCard`) and collapsible Mirage JSON inspector (`MirageJsonCard`)
 - OCR copy UI
 
 ### `:feature:scenelens`
 
 - Product flow coordination
-- `SceneLensViewModel` and UI state
-- Camera/gallery result launchers
-- Home/progress/result screen switching
+- `SceneLensViewModel` and immutable `SceneLensUiState`
+- Camera, photo-picker, and SAF document (`OpenDocument`) launchers for local model import
+- Top-bar `Models` switcher, home/progress/result screen switching, and Q&A streaming state
 
-The coordinator depends on domain interfaces and sibling UI features, not on `:data:analysis` or `SceneLensApplication`.
+The coordinator depends on domain interfaces and sibling UI features, not on `:data:*` or `SceneLensApplication`.
 
 ## Dependency rules
 

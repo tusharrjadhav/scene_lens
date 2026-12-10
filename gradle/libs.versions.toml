@@ -11,8 +11,10 @@ androidxTestEspresso = "3.7.0"
 cameraX = "1.5.0"
 coroutines = "1.10.2"
 exifInterface = "1.4.2"
+json = "20250517"
 junit = "4.13.2"
 kotlin = "2.3.20"
+litertlm = "0.20.1"
 mlKitImageLabeling = "17.0.9"
 mlKitObjectDetection = "17.0.2"
 mlKitTextRecognition = "16.0.1"
@@ -40,9 +42,13 @@ androidx-camera-camera2 = { module = "androidx.camera:camera-camera2", version.r
 androidx-camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "cameraX" }
 androidx-camera-view = { module = "androidx.camera:camera-view", version.ref = "cameraX" }
 androidx-exifinterface = { module = "androidx.exifinterface:exifinterface", version.ref = "exifInterface" }
+json = { module = "org.json:json", version.ref = "json" }
 junit = { module = "junit:junit", version.ref = "junit" }
+kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
+kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
 kotlinx-coroutines-play-services = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-play-services", version.ref = "coroutines" }
+litertlm-android = { module = "com.google.ai.edge.litertlm:litertlm-android", version.ref = "litertlm" }
 mlkit-image-labeling = { module = "com.google.mlkit:image-labeling", version.ref = "mlKitImageLabeling" }
 mlkit-objectdetector = { module = "com.google.mlkit:object-detection", version.ref = "mlKitObjectDetection" }
 mlkit-text-recognition = { module = "com.google.mlkit:text-recognition", version.ref = "mlKitTextRecognition" }
