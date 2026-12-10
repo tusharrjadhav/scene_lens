@@ -89,7 +89,8 @@ class CactusMirageEngine(
     val SUPPORTED_LANGUAGES = setOf("en", "de", "fr", "es", "it", "nl", "pl")
 
     // Omit masks (saves buffer & latency) and reasoning trace (improves downstream LLM VQA accuracy).
+    // Use conf=0.4 to drop low-confidence split boxes while preserving real partially occluded objects.
     const val DEFAULT_OPTIONS_JSON =
-      """{"sections":["scene","objects","regions","text","relations","events"],"fields":["bbox","score"]}"""
+      """{"sections":["scene","objects","regions","text","relations","events"],"fields":["bbox","score"],"conf":0.4}"""
   }
 }

@@ -2,6 +2,7 @@ package com.scenelens.app.data.mirage
 
 import com.scenelens.app.domain.model.ConfidenceBand
 import com.scenelens.app.domain.model.DetectionSource
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -83,24 +84,64 @@ class MirageJsonParserTest {
   }
 
   @Test
-  fun parseStructured_ranksHigherConfidenceObjectsFirstWithDuplicateEntityIds() {
+  fun parseStructured_deduplicatesOverlappingBoxesAndGhostRegionsIntoExactObjectCounts() {
     val rawJson = """
       {
-        "scene": { "surface": "white bowl", "lighting": "bright" },
+        "scene": { "background": "white", "surface": "white", "lighting": "soft" },
         "objects": [
-          { "id": 1, "name": "parsley", "bbox": [150, 161, 291, 259], "score": 0.323 },
-          { "id": 1, "name": "parsley", "bbox": [262, 356, 447, 465], "score": 0.307 },
-          { "id": 2, "name": "noodles", "bbox": [30, 110, 860, 890], "score": 0.95 },
-          { "id": 3, "name": "spoon", "bbox": [610, 480, 770, 990], "score": 0.52 }
+          { "id": 1, "name": "stem", "bbox": [595, 292, 622, 377], "score": 0.377 },
+          { "id": 1, "name": "stem", "bbox": [168, 385, 196, 470], "score": 0.434 },
+          { "id": 2, "name": "apple", "bbox": [389, 314, 788, 581], "score": 0.704 },
+          { "id": 2, "name": "apple", "bbox": [5, 409, 349, 733], "score": 0.525 },
+          { "id": 2, "name": "apple", "bbox": [572, 475, 821, 824], "score": 0.45 },
+          { "id": 2, "name": "apple", "bbox": [588, 487, 970, 836], "score": 0.711 },
+          { "id": 2, "name": "apple", "bbox": [789, 497, 986, 828], "score": 0.42 },
+          { "id": 2, "name": "apple", "bbox": [145, 539, 539, 849], "score": 0.715 }
+        ],
+        "regions": [
+          { "id": 3, "name": "apple" },
+          { "id": 4, "name": "apple" }
+        ],
+        "relations": [
+          { "subject": 3, "predicate": "next_to", "object": 2 },
+          { "subject": 4, "predicate": "next_to", "object": 2 },
+          { "subject": 1, "predicate": "attached_to", "object": 2 }
         ]
       }
     """.trimIndent()
 
     val result = parser.parseStructured(rawJson)
 
-    assertEquals(listOf("noodles", "spoon", "parsley", "parsley"), result.items.map { it.label })
-    assertEquals(4, result.items.map { it.id }.distinct().size)
-    assertTrue(result.summary.startsWith("Mirage sees noodles, spoon, and parsley"))
+    // 4 distinct apples + 1 stem (>= 0.40); two >90% contained sub-boxes and two unboxed ghost apple regions removed.
+    assertEquals(listOf("apple", "apple", "apple", "apple", "stem"), result.items.map { it.label })
+    assertEquals(5, result.items.map { it.id }.distinct().size)
+    assertTrue(result.details.any { it.contains("Object counts: apple (4); stem (1).") })
+    assertTrue(result.details.any { it.contains("stem attached to apple") })
+
+    val promptJson = JSONObject(result.promptSafeJson)
+    assertEquals(4, promptJson.getJSONObject("object_counts").getInt("apple"))
+    assertEquals(1, promptJson.getJSONObject("object_counts").getInt("stem"))
+    assertEquals(5, promptJson.getJSONArray("objects").length())
+    assertEquals(0, promptJson.getJSONArray("regions").length())
+    assertEquals(2, promptJson.getJSONArray("relations").length())
+  }
+
+  @Test
+  fun parseStructured_keepsTopLowConfidenceObjectsWhenNoneMeetThreshold() {
+    val rawJson = """
+      {
+        "scene": { "surface": "white bowl", "lighting": "dim" },
+        "objects": [
+          { "id": 1, "name": "parsley", "bbox": [150, 161, 291, 259], "score": 0.323 },
+          { "id": 1, "name": "parsley", "bbox": [262, 356, 447, 465], "score": 0.307 }
+        ]
+      }
+    """.trimIndent()
+
+    val result = parser.parseStructured(rawJson)
+
+    assertEquals(listOf("parsley", "parsley"), result.items.map { it.label })
+    assertEquals(2, JSONObject(result.promptSafeJson).getJSONObject("object_counts").getInt("parsley"))
   }
 
   @Test

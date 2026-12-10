@@ -11,7 +11,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.roundToInt
 
-class MirageJsonParser {
+class MirageJsonParser(
+  private val minObjectConfidence: Float = DEFAULT_MIN_OBJECT_CONFIDENCE,
+  private val nmsIouThreshold: Float = DEFAULT_NMS_IOU_THRESHOLD,
+  private val nmsContainmentThreshold: Float = DEFAULT_NMS_CONTAINMENT_THRESHOLD,
+) {
   fun parse(
     image: Bitmap,
     rawJson: String,
@@ -39,7 +43,7 @@ class MirageJsonParser {
     val eventsArray = root.optJSONArray("events") ?: JSONArray()
 
     val entityNamesById = mutableMapOf<Int, String>()
-    val parsedObjects = mutableListOf<Pair<DetectedItem, String>>()
+    val parsedObjects = mutableListOf<ParsedObjectEntry>()
 
     for (i in 0 until objectsArray.length()) {
       val obj = objectsArray.optJSONObject(i) ?: continue
@@ -54,7 +58,9 @@ class MirageJsonParser {
       } else {
         null
       }
-      val bbox = parseNormalizedBbox(obj.optJSONArray("bbox"))
+      val rawBbox = obj.optJSONArray("bbox")
+      val hasValidBbox = rawBbox != null && rawBbox.length() >= 4
+      val bbox = parseNormalizedBbox(rawBbox)
       val attributes = extractAttributePhrase(obj.optJSONObject("description"))
       val position = obj.optString("position").trim().takeIf { it.isNotEmpty() }
 
@@ -74,14 +80,23 @@ class MirageJsonParser {
         if (position != null) append(" — $position")
         if (score != null) append(" (${(score * 100).roundToInt()}%)")
       }
-      parsedObjects += item to descriptor
+      parsedObjects += ParsedObjectEntry(
+        rawName = rawName,
+        normalizedName = rawName.lowercase(),
+        item = item,
+        descriptor = descriptor,
+        jsonObject = JSONObject(obj.toString()),
+        hasValidBbox = hasValidBbox,
+      )
     }
 
-    val rankedObjects = parsedObjects.sortedByDescending { it.first.confidence ?: -1f }
-    val objectItems = rankedObjects.map { it.first }
-    val objectDescriptions = rankedObjects.map { it.second }
+    val rankedObjects = deduplicateAndFilterObjects(parsedObjects)
+    val objectItems = rankedObjects.map { it.item }
+    val objectDescriptions = rankedObjects.map { it.descriptor }
+    val detectedObjectNames = rankedObjects.map { it.normalizedName }.toSet()
 
     val regionItems = mutableListOf<DetectedItem>()
+    val filteredRegionsJson = JSONArray()
     for (i in 0 until regionsArray.length()) {
       val region = regionsArray.optJSONObject(i) ?: continue
       val rawName = region.optString("name").trim()
@@ -90,9 +105,18 @@ class MirageJsonParser {
       val entityId = region.optInt("id", 1000 + i)
       entityNamesById.putIfAbsent(entityId, rawName)
 
+      val rawBbox = region.optJSONArray("bbox")
+      val hasValidBbox = rawBbox != null && rawBbox.length() >= 4
+      // Unboxed regions with the same label as detected objects are relation-only placeholders;
+      // exclude them so neither bounding boxes nor LLM object counts double-count them.
+      if (!hasValidBbox && rawName.lowercase() in detectedObjectNames) {
+        continue
+      }
+
+      filteredRegionsJson.put(JSONObject(region.toString()))
       val attributes = extractAttributePhrase(region.optJSONObject("description"))
       val displayLabel = if (attributes != null) "$rawName ($attributes)" else rawName
-      val bbox = parseNormalizedBbox(region.optJSONArray("bbox"))
+      val bbox = parseNormalizedBbox(rawBbox)
       regionItems += DetectedItem(
         id = "mirage-region-$entityId-$i",
         label = displayLabel,
@@ -122,15 +146,24 @@ class MirageJsonParser {
     }
 
     val relationPhrases = mutableListOf<String>()
+    val resolvedRelationsJson = JSONArray()
+    val seenRelations = mutableSetOf<Triple<String, String, String>>()
     for (i in 0 until relationsArray.length()) {
       val rel = relationsArray.optJSONObject(i) ?: continue
       val subjectId = rel.optInt("subject", -1)
       val objectId = rel.optInt("object", -1)
-      val predicate = rel.optString("predicate").trim().replace('_', ' ')
+      val rawPredicate = rel.optString("predicate").trim()
+      val predicate = rawPredicate.replace('_', ' ')
       val subjectName = entityNamesById[subjectId] ?: continue
       val objectName = entityNamesById[objectId] ?: continue
-      if (predicate.isNotEmpty()) {
+      if (predicate.isNotEmpty() && seenRelations.add(Triple(subjectName, rawPredicate, objectName))) {
         relationPhrases += "$subjectName $predicate $objectName"
+        resolvedRelationsJson.put(
+          JSONObject()
+            .put("subject", subjectName)
+            .put("predicate", rawPredicate)
+            .put("object", objectName),
+        )
       }
     }
 
@@ -149,6 +182,11 @@ class MirageJsonParser {
       }
     }
 
+    val objectCounts = linkedMapOf<String, Int>()
+    rankedObjects.forEach { entry ->
+      objectCounts[entry.rawName] = (objectCounts[entry.rawName] ?: 0) + 1
+    }
+
     val recognizedText = textLines.takeIf { it.isNotEmpty() }?.joinToString("\n")
     val scenePhrase = formatSceneContext(sceneObj)
     val summary = buildSummary(
@@ -158,6 +196,10 @@ class MirageJsonParser {
     )
     val details = buildList {
       scenePhrase?.let { add("Scene: $it.") }
+      if (objectCounts.values.any { it > 1 }) {
+        val countsText = objectCounts.entries.joinToString("; ") { (name, count) -> "$name ($count)" }
+        add("Object counts: $countsText.")
+      }
       if (objectDescriptions.isNotEmpty()) {
         add("Objects: ${objectDescriptions.take(8).joinToString("; ")}.")
       } else {
@@ -174,9 +216,24 @@ class MirageJsonParser {
       }
     }
 
-    // Strip the optional reasoning trace before forwarding to a text LLM (per Cactus VQA findings).
+    // Build a cleaned, deduplicated JSON payload for LiteRT-LM with deterministic object_counts
+    // and without the optional reasoning trace (per Cactus VQA findings).
     val promptSafeRoot = JSONObject(root.toString()).apply {
       remove("reasoning")
+      put(
+        "object_counts",
+        JSONObject().apply {
+          objectCounts.forEach { (name, count) -> put(name, count) }
+        },
+      )
+      put(
+        "objects",
+        JSONArray().apply {
+          rankedObjects.forEach { put(it.jsonObject) }
+        },
+      )
+      put("regions", filteredRegionsJson)
+      put("relations", resolvedRelationsJson)
     }
 
     return ParsedMirageScene(
@@ -187,6 +244,66 @@ class MirageJsonParser {
       promptSafeJson = promptSafeRoot.toString(2),
     )
   }
+
+  private fun deduplicateAndFilterObjects(
+    entries: List<ParsedObjectEntry>,
+  ): List<ParsedObjectEntry> {
+    if (entries.isEmpty()) return emptyList()
+
+    val sorted = entries.sortedByDescending { it.item.confidence ?: 1f }
+    val confident = sorted.filter { entry ->
+      val score = entry.item.confidence
+      score == null || score >= minObjectConfidence
+    }
+    // If every detection in a challenging frame is below the threshold, keep the strongest entries
+    // rather than discarding the entire scene.
+    val candidates = if (confident.isNotEmpty()) confident else sorted.take(FALLBACK_LOW_CONFIDENCE_LIMIT)
+
+    val kept = mutableListOf<ParsedObjectEntry>()
+    for (candidate in candidates) {
+      val isDuplicate = candidate.hasValidBbox && kept.any { existing ->
+        existing.hasValidBbox &&
+          existing.normalizedName == candidate.normalizedName &&
+          isOverlappingDuplicate(existing.item.bounds, candidate.item.bounds)
+      }
+      if (!isDuplicate) {
+        kept += candidate
+      }
+    }
+    return kept
+  }
+
+  private fun isOverlappingDuplicate(first: NormalizedRect, second: NormalizedRect): Boolean {
+    val interLeft = maxOf(first.left, second.left)
+    val interTop = maxOf(first.top, second.top)
+    val interRight = minOf(first.right, second.right)
+    val interBottom = minOf(first.bottom, second.bottom)
+    val interWidth = (interRight - interLeft).coerceAtLeast(0f)
+    val interHeight = (interBottom - interTop).coerceAtLeast(0f)
+    val interArea = interWidth * interHeight
+    if (interArea <= 0f) return false
+
+    val firstArea = (first.right - first.left).coerceAtLeast(0f) *
+      (first.bottom - first.top).coerceAtLeast(0f)
+    val secondArea = (second.right - second.left).coerceAtLeast(0f) *
+      (second.bottom - second.top).coerceAtLeast(0f)
+    val minArea = minOf(firstArea, secondArea)
+    val unionArea = firstArea + secondArea - interArea
+    if (minArea <= 0f || unionArea <= 0f) return false
+
+    val iou = interArea / unionArea
+    val containment = interArea / minArea
+    return iou >= nmsIouThreshold || containment >= nmsContainmentThreshold
+  }
+
+  private data class ParsedObjectEntry(
+    val rawName: String,
+    val normalizedName: String,
+    val item: DetectedItem,
+    val descriptor: String,
+    val jsonObject: JSONObject,
+    val hasValidBbox: Boolean,
+  )
 
   private fun parseNormalizedBbox(array: JSONArray?): NormalizedRect {
     if (array == null || array.length() < 4) {
@@ -279,6 +396,10 @@ class MirageJsonParser {
 
   private companion object {
     const val MIRAGE_COORD_SCALE = 1000f
+    const val DEFAULT_MIN_OBJECT_CONFIDENCE = 0.40f
+    const val DEFAULT_NMS_IOU_THRESHOLD = 0.45f
+    const val DEFAULT_NMS_CONTAINMENT_THRESHOLD = 0.75f
+    const val FALLBACK_LOW_CONFIDENCE_LIMIT = 4
   }
 }
 

@@ -5,9 +5,10 @@ import org.junit.Test
 
 class ScenePromptFormatterTest {
   @Test
-  fun systemInstruction_clarifiesJsonOnlyGrounding() {
+  fun systemInstruction_clarifiesJsonOnlyGroundingAndObjectCounts() {
     assertTrue(ScenePromptFormatter.SYSTEM_INSTRUCTION.contains("do not see raw image pixels"))
     assertTrue(ScenePromptFormatter.SYSTEM_INSTRUCTION.contains("strictly from the provided JSON"))
+    assertTrue(ScenePromptFormatter.SYSTEM_INSTRUCTION.contains("object_counts"))
   }
 
   @Test
