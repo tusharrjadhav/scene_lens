@@ -1,5 +1,6 @@
 package com.scenelens.app.data.litertlm
 
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -44,5 +45,19 @@ class ScenePromptFormatterTest {
     )
     assertTrue(questionPrompt.contains("Question: How many apples are in this image?"))
     assertTrue(questionPrompt.contains("trust the image"))
+  }
+
+  @Test
+  fun visionPrompts_omitMirageHintsWhenRunningLiteRtLmOnly() {
+    val summaryPrompt = ScenePromptFormatter.buildVisionSummaryPrompt(sceneJson = null)
+    val questionPrompt = ScenePromptFormatter.buildVisionInitialQuestionPrompt(
+      sceneJson = null,
+      question = "How many apples are visible?",
+    )
+
+    assertTrue(summaryPrompt.contains("Look directly at the attached image"))
+    assertFalse(summaryPrompt.contains("Mirage"))
+    assertTrue(questionPrompt.contains("Question: How many apples are visible?"))
+    assertFalse(questionPrompt.contains("Mirage"))
   }
 }

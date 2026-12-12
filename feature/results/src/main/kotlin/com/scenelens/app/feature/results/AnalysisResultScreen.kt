@@ -38,6 +38,7 @@ import com.scenelens.app.core.ui.SceneLensUiTokens
 import com.scenelens.app.core.ui.labelResource
 import com.scenelens.app.core.ui.nameResource
 import com.scenelens.app.domain.model.SceneAnalysis
+import com.scenelens.app.domain.model.SceneAnalysisEngine
 import com.scenelens.app.domain.model.SceneQuestionAnswer
 
 @Composable
@@ -114,11 +115,11 @@ fun AnalysisResultScreen(
         )
       }
     }
-    analysis.rawSceneJson?.let { sceneJson ->
+    if (analysis.supportsSceneQuestions) {
       item {
         SceneQuestionCard(
           isLiteRtLmReady = isLiteRtLmReady,
-          isNativeVisionLlm = isNativeVisionLlm,
+          isNativeVisionLlm = isNativeVisionLlm || analysis.usedNativeVisionLlm,
           questionAnswer = questionAnswer,
           canSpeak = canSpeak,
           onAskQuestion = onAskQuestion,
@@ -128,6 +129,8 @@ fun AnalysisResultScreen(
           modifier = Modifier.padding(horizontal = 20.dp),
         )
       }
+    }
+    analysis.rawSceneJson?.let { sceneJson ->
       item {
         MirageJsonCard(
           rawJson = sceneJson,
@@ -136,22 +139,24 @@ fun AnalysisResultScreen(
         )
       }
     }
-    item {
-      Text(
-        text = stringResource(R.string.detected_items),
-        style = MaterialTheme.typography.titleLarge,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier
-          .padding(horizontal = 20.dp)
-          .semantics { heading() },
-      )
-    }
-    item {
-      DetectedItemRow(
-        analysis = analysis,
-        selectedItemId = selectedItemId,
-        onSelectItem = onSelectItem,
-      )
+    if (analysis.items.isNotEmpty() || analysis.engineUsed != SceneAnalysisEngine.LITERT_LM) {
+      item {
+        Text(
+          text = stringResource(R.string.detected_items),
+          style = MaterialTheme.typography.titleLarge,
+          fontWeight = FontWeight.Bold,
+          modifier = Modifier
+            .padding(horizontal = 20.dp)
+            .semantics { heading() },
+        )
+      }
+      item {
+        DetectedItemRow(
+          analysis = analysis,
+          selectedItemId = selectedItemId,
+          onSelectItem = onSelectItem,
+        )
+      }
     }
     item {
       DetailedBreakdown(analysis.details)

@@ -7,14 +7,14 @@ import kotlinx.coroutines.flow.Flow
 
 interface AskSceneQuestionUseCase {
   fun ask(
-    sceneJson: String,
+    sceneJson: String?,
     question: String,
     backend: AcceleratorBackend,
     image: Bitmap? = null,
   ): Flow<String>
 
   suspend fun summarizeScene(
-    sceneJson: String,
+    sceneJson: String?,
     backend: AcceleratorBackend,
     image: Bitmap? = null,
   ): SceneSummaryResult

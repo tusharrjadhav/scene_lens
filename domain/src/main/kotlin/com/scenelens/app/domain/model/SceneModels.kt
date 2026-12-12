@@ -39,4 +39,7 @@ data class SceneAnalysis(
   val engineUsed: SceneAnalysisEngine = SceneAnalysisEngine.ML_KIT,
   val rawSceneJson: String? = null,
   val usedNativeVisionLlm: Boolean = false,
-)
+) {
+  val supportsSceneQuestions: Boolean
+    get() = rawSceneJson != null || usedNativeVisionLlm
+}

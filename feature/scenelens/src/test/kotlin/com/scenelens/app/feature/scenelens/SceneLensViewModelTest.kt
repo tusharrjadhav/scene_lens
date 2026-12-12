@@ -118,6 +118,30 @@ class SceneLensViewModelTest {
     assertEquals(listOf(ModelSlot.LITERT_LM_MODEL), repo.removedSlots)
   }
 
+  @Test
+  fun selectLiteRtLmOnlyEngine_persistsEngineSelection() = runTest(dispatcher) {
+    val prefs = FakeEnginePreferences()
+    val viewModel = createViewModel(prefs = prefs)
+
+    viewModel.selectEngine(SceneAnalysisEngine.LITERT_LM)
+    advanceUntilIdle()
+
+    assertEquals(SceneAnalysisEngine.LITERT_LM, viewModel.uiState.value.selectedEngine)
+    assertEquals(SceneAnalysisEngine.LITERT_LM, prefs.selectedEngine.value)
+  }
+
+  @Test
+  fun selectBackend_ignoresUnavailableBackendAndKeepsSupportedSelection() = runTest(dispatcher) {
+    val prefs = FakeEnginePreferences()
+    val viewModel = createViewModel(prefs = prefs)
+
+    viewModel.selectBackend(AcceleratorBackend.NPU)
+    advanceUntilIdle()
+
+    assertEquals(AcceleratorBackend.GPU, viewModel.uiState.value.selectedBackend)
+    assertEquals(AcceleratorBackend.GPU, prefs.selectedBackend.value)
+  }
+
   private fun createViewModel(
     analyzer: AnalyzeSceneUseCase = FailingAnalyzer,
     askQuestion: AskSceneQuestionUseCase = FakeAskSceneQuestion(),
@@ -140,20 +164,22 @@ private class FakeAskSceneQuestion(
   private val chunks: List<String> = listOf("Answer"),
 ) : AskSceneQuestionUseCase {
   var lastBackend: AcceleratorBackend? = null
+  var lastSceneJson: String? = null
   var released: Boolean = false
 
   override fun ask(
-    sceneJson: String,
+    sceneJson: String?,
     question: String,
     backend: AcceleratorBackend,
     image: Bitmap?,
   ): Flow<String> {
     lastBackend = backend
+    lastSceneJson = sceneJson
     return flowOf(*chunks.toTypedArray())
   }
 
   override suspend fun summarizeScene(
-    sceneJson: String,
+    sceneJson: String?,
     backend: AcceleratorBackend,
     image: Bitmap?,
   ): SceneSummaryResult = SceneSummaryResult(

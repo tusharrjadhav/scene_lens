@@ -5,6 +5,8 @@ import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
 import com.scenelens.app.domain.ModelRepository
+import com.scenelens.app.domain.model.DeviceAcceleratorCapabilities
+import com.scenelens.app.domain.model.LiteRtLmModelMetadata
 import com.scenelens.app.domain.model.LocalModelAsset
 import com.scenelens.app.domain.model.ModelProvisioningState
 import com.scenelens.app.domain.model.ModelSlot
@@ -19,7 +21,10 @@ import java.io.File
 class LocalModelStore(
   context: Context,
   private val isMirageNativeAvailable: () -> Boolean,
-  private val liteRtLmSupportsVision: (String) -> Boolean = { false },
+  private val inspectLiteRtLmModel: (String) -> LiteRtLmModelMetadata = { LiteRtLmModelMetadata() },
+  private val detectDeviceAccelerators: () -> DeviceAcceleratorCapabilities = {
+    DeviceAcceleratorCapabilities()
+  },
   private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : ModelRepository {
   private val appContext = context.applicationContext
@@ -80,13 +85,20 @@ class LocalModelStore(
         tempFile.delete()
       }
 
+      val metadata = if (slot == ModelSlot.LITERT_LM_MODEL) {
+        inspectLiteRtLmModel(destination.absolutePath)
+      } else {
+        null
+      }
       val asset = LocalModelAsset(
         slot = slot,
         fileName = destination.name,
         absolutePath = destination.absolutePath,
         sizeBytes = destination.length(),
-        supportsNativeVision = slot == ModelSlot.LITERT_LM_MODEL &&
-          liteRtLmSupportsVision(destination.absolutePath),
+        supportsNativeVision = metadata?.supportsNativeVision == true,
+        supportedBackends = metadata?.supportedBackends ?: emptySet(),
+        npuVendor = metadata?.npuVendor,
+        npuSocName = metadata?.npuSocName,
       )
       _provisioningState.value = readCurrentState()
       asset
@@ -115,6 +127,7 @@ class LocalModelStore(
     supportedAbiHint = Build.SUPPORTED_ABIS.firstOrNull().orEmpty().ifBlank { "arm64-v8a" },
     mirageWeights = findAssetForSlot(ModelSlot.MIRAGE_WEIGHTS),
     liteRtLmModel = findAssetForSlot(ModelSlot.LITERT_LM_MODEL),
+    deviceAccelerators = detectDeviceAccelerators(),
   )
 
   private fun findAssetForSlot(slot: ModelSlot): LocalModelAsset? {
@@ -129,13 +142,20 @@ class LocalModelStore(
       .maxByOrNull { it.lastModified() }
       ?: return null
 
+    val metadata = if (slot == ModelSlot.LITERT_LM_MODEL) {
+      inspectLiteRtLmModel(match.absolutePath)
+    } else {
+      null
+    }
     return LocalModelAsset(
       slot = slot,
       fileName = match.name,
       absolutePath = match.absolutePath,
       sizeBytes = match.length(),
-      supportsNativeVision = slot == ModelSlot.LITERT_LM_MODEL &&
-        liteRtLmSupportsVision(match.absolutePath),
+      supportsNativeVision = metadata?.supportsNativeVision == true,
+      supportedBackends = metadata?.supportedBackends ?: emptySet(),
+      npuVendor = metadata?.npuVendor,
+      npuSocName = metadata?.npuSocName,
     )
   }
 

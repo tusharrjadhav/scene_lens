@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FileOpen
@@ -52,8 +53,12 @@ import com.scenelens.app.core.ui.SceneLensUiTokens
 import com.scenelens.app.core.ui.badgeResource
 import com.scenelens.app.core.ui.labelResource
 import com.scenelens.app.core.ui.nameResource
+import com.scenelens.app.core.ui.statusLabelResource
 import com.scenelens.app.core.ui.summaryResource
 import com.scenelens.app.domain.model.AcceleratorBackend
+import com.scenelens.app.domain.model.AcceleratorOptionState
+import com.scenelens.app.domain.model.AcceleratorUnavailableReason
+import com.scenelens.app.domain.model.EngineReadiness
 import com.scenelens.app.domain.model.LocalModelAsset
 import com.scenelens.app.domain.model.ModelProvisioningState
 import com.scenelens.app.domain.model.ModelSlot
@@ -138,9 +143,11 @@ internal fun ModelSwitcherContent(
       }
     }
 
-    if (selectedEngine == SceneAnalysisEngine.MIRAGE_LITERT_LM) {
+    if (selectedEngine.usesLiteRtLm) {
       BackendSelectorSection(
-        selectedBackend = selectedBackend,
+        selectedBackend = provisioning.resolveBackend(selectedBackend),
+        options = provisioning.acceleratorOptions(),
+        hasImportedModel = provisioning.liteRtLmModel != null,
         onSelectBackend = onSelectBackend,
       )
     }
@@ -165,13 +172,9 @@ private fun EngineOptionCard(
   provisioning: ModelProvisioningState,
   onSelect: () -> Unit,
 ) {
-  val isReady = provisioning.isEngineReady(engine)
-  val statusLabel = when {
-    isReady -> stringResource(R.string.engine_status_ready)
-    engine != SceneAnalysisEngine.ML_KIT && !provisioning.isMirageNativeAvailable ->
-      stringResource(R.string.engine_status_abi_unsupported)
-    else -> stringResource(R.string.engine_status_setup_needed)
-  }
+  val readiness = provisioning.readiness(engine)
+  val isReady = readiness == EngineReadiness.READY
+  val statusLabel = stringResource(readiness.statusLabelResource())
 
   Surface(
     shape = RoundedCornerShape(18.dp),
@@ -293,6 +296,8 @@ private fun StatusPill(
 @Composable
 private fun BackendSelectorSection(
   selectedBackend: AcceleratorBackend,
+  options: List<AcceleratorOptionState>,
+  hasImportedModel: Boolean,
   onSelectBackend: (AcceleratorBackend) -> Unit,
 ) {
   Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -302,19 +307,88 @@ private fun BackendSelectorSection(
       fontWeight = FontWeight.SemiBold,
       modifier = Modifier.semantics { heading() },
     )
+    Text(
+      text = stringResource(
+        if (hasImportedModel) {
+          R.string.accelerator_section_subtitle
+        } else {
+          R.string.accelerator_no_model_hint
+        },
+      ),
+      style = MaterialTheme.typography.bodySmall,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
     Row(
       modifier = Modifier.fillMaxWidth(),
       horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-      AcceleratorBackend.entries.forEach { backend ->
+      options.forEach { option ->
+        val isSelected = option.backend == selectedBackend && option.isAvailable
+        val availabilityLabel = acceleratorStatusDescription(option)
         FilterChip(
-          selected = backend == selectedBackend,
-          onClick = { onSelectBackend(backend) },
-          label = { Text(stringResource(backend.labelResource())) },
-          modifier = Modifier.heightIn(min = SceneLensUiTokens.MinimumTouchTarget),
+          selected = isSelected,
+          onClick = { onSelectBackend(option.backend) },
+          enabled = option.isAvailable,
+          leadingIcon = if (isSelected) {
+            {
+              Icon(
+                imageVector = Icons.Rounded.Check,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+              )
+            }
+          } else {
+            null
+          },
+          label = { Text(stringResource(option.backend.labelResource())) },
+          modifier = Modifier
+            .weight(1f)
+            .heightIn(min = SceneLensUiTokens.MinimumTouchTarget)
+            .semantics {
+              stateDescription = availabilityLabel
+            },
         )
       }
     }
+
+    val unavailableOptions = options.filterNot { it.isAvailable }
+    if (unavailableOptions.isNotEmpty()) {
+      Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        unavailableOptions.forEach { option ->
+          Text(
+            text = acceleratorStatusDescription(option),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun acceleratorStatusDescription(option: AcceleratorOptionState): String {
+  val backendName = stringResource(option.backend.labelResource())
+  return when (option.unavailableReason) {
+    null -> stringResource(R.string.backend_state_available)
+    AcceleratorUnavailableReason.DEVICE_UNSUPPORTED -> {
+      val detail = option.detail?.takeIf { it.isNotBlank() }
+      if (detail != null) {
+        stringResource(R.string.backend_unavailable_device, backendName, detail)
+      } else {
+        stringResource(R.string.backend_unavailable_device_generic, backendName)
+      }
+    }
+    AcceleratorUnavailableReason.MODEL_UNSUPPORTED -> stringResource(
+      R.string.backend_unavailable_model,
+      backendName,
+      option.detail ?: "this model",
+    )
+    AcceleratorUnavailableReason.SOC_MISMATCH -> stringResource(
+      R.string.backend_unavailable_soc,
+      backendName,
+      option.detail ?: "matching",
+    )
   }
 }
 
@@ -455,32 +529,48 @@ private fun ModelSlotCard(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
           if (asset != null && asset.slot == ModelSlot.LITERT_LM_MODEL) {
-            Surface(
-              shape = CircleShape,
-              color = if (asset.supportsNativeVision) {
-                MaterialTheme.colorScheme.primaryContainer
-              } else {
-                MaterialTheme.colorScheme.secondaryContainer
-              },
+            Row(
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              verticalAlignment = Alignment.CenterVertically,
               modifier = Modifier.padding(top = 6.dp),
             ) {
-              Text(
-                text = stringResource(
-                  if (asset.supportsNativeVision) {
-                    R.string.litertlm_capability_vision
-                  } else {
-                    R.string.litertlm_capability_text_only
-                  },
-                ),
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
+              Surface(
+                shape = CircleShape,
                 color = if (asset.supportsNativeVision) {
-                  MaterialTheme.colorScheme.onPrimaryContainer
+                  MaterialTheme.colorScheme.primaryContainer
                 } else {
-                  MaterialTheme.colorScheme.onSecondaryContainer
+                  MaterialTheme.colorScheme.secondaryContainer
                 },
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
-              )
+              ) {
+                Text(
+                  text = stringResource(
+                    if (asset.supportsNativeVision) {
+                      R.string.litertlm_capability_vision
+                    } else {
+                      R.string.litertlm_capability_text_only
+                    },
+                  ),
+                  style = MaterialTheme.typography.labelSmall,
+                  fontWeight = FontWeight.SemiBold,
+                  color = if (asset.supportsNativeVision) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                  } else {
+                    MaterialTheme.colorScheme.onSecondaryContainer
+                  },
+                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                )
+              }
+              if (asset.supportedBackends.isNotEmpty()) {
+                val labels = AcceleratorBackend.entries
+                  .filter { it in asset.supportedBackends }
+                  .map { stringResource(it.labelResource()) }
+                  .joinToString(" · ")
+                Text(
+                  text = stringResource(R.string.litertlm_supported_backends, labels),
+                  style = MaterialTheme.typography.labelSmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
             }
           }
         }

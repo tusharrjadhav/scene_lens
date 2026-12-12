@@ -53,24 +53,89 @@ class LiteRtLmModelInspectorTest {
   }
 
   @Test
-  fun buildInitPlan_includesVisionBackendsAndTextFallbackForNativeVisionModel() {
+  fun buildInitPlan_pairsCpuTextWithCpuVisionBeforeGpuVision() {
     val capabilities = LiteRtLmModelCapabilities(
       supportsNativeVision = true,
       supportedVisionBackends = setOf(AcceleratorBackend.GPU, AcceleratorBackend.CPU),
     )
 
-    val plan = LiteRtLmModelInspector.buildInitPlan(AcceleratorBackend.GPU, capabilities)
+    val gpuPlan = LiteRtLmModelInspector.buildInitPlan(AcceleratorBackend.GPU, capabilities)
+    val cpuPlan = LiteRtLmModelInspector.buildInitPlan(AcceleratorBackend.CPU, capabilities)
 
     assertEquals(
-      LiteRtLmBackendAttempt(AcceleratorBackend.GPU, AcceleratorBackend.GPU),
+      listOf(
+        LiteRtLmBackendAttempt(AcceleratorBackend.GPU, AcceleratorBackend.GPU),
+        LiteRtLmBackendAttempt(AcceleratorBackend.GPU, AcceleratorBackend.CPU),
+        LiteRtLmBackendAttempt(AcceleratorBackend.CPU, AcceleratorBackend.CPU),
+        LiteRtLmBackendAttempt(AcceleratorBackend.CPU, AcceleratorBackend.GPU),
+        LiteRtLmBackendAttempt(AcceleratorBackend.GPU, null),
+        LiteRtLmBackendAttempt(AcceleratorBackend.CPU, null),
+      ),
+      gpuPlan,
+    )
+    assertEquals(
+      listOf(
+        LiteRtLmBackendAttempt(AcceleratorBackend.CPU, AcceleratorBackend.CPU),
+        LiteRtLmBackendAttempt(AcceleratorBackend.CPU, null),
+      ),
+      cpuPlan,
+    )
+  }
+
+  @Test
+  fun buildInitPlan_skipsExcludedRuntimeFailuresAndTextOnlyFallbackWhenVisionRequired() {
+    val capabilities = LiteRtLmModelCapabilities(
+      supportsNativeVision = true,
+      supportedVisionBackends = setOf(AcceleratorBackend.GPU, AcceleratorBackend.CPU),
+    )
+
+    val plan = LiteRtLmModelInspector.buildInitPlan(
+      requestedBackend = AcceleratorBackend.GPU,
+      capabilities = capabilities,
+      excludedAttempts = setOf(
+        LiteRtLmBackendAttempt(AcceleratorBackend.GPU, AcceleratorBackend.GPU),
+      ),
+      includeTextOnlyFallback = false,
+    )
+
+    assertEquals(
+      listOf(
+        LiteRtLmBackendAttempt(AcceleratorBackend.GPU, AcceleratorBackend.CPU),
+        LiteRtLmBackendAttempt(AcceleratorBackend.CPU, AcceleratorBackend.CPU),
+        LiteRtLmBackendAttempt(AcceleratorBackend.CPU, AcceleratorBackend.GPU),
+      ),
+      plan,
+    )
+  }
+
+  @Test
+  fun buildInitPlan_prioritizesNpuThenGpuThenCpuWhenNpuRequested() {
+    val capabilities = LiteRtLmModelCapabilities(
+      supportsNativeVision = true,
+      supportedTextBackends = setOf(
+        AcceleratorBackend.CPU,
+        AcceleratorBackend.GPU,
+        AcceleratorBackend.NPU,
+      ),
+      supportedVisionBackends = setOf(
+        AcceleratorBackend.CPU,
+        AcceleratorBackend.GPU,
+        AcceleratorBackend.NPU,
+      ),
+    )
+
+    val plan = LiteRtLmModelInspector.buildInitPlan(
+      requestedBackend = AcceleratorBackend.NPU,
+      capabilities = capabilities,
+      includeTextOnlyFallback = false,
+    )
+
+    assertEquals(
+      LiteRtLmBackendAttempt(AcceleratorBackend.NPU, AcceleratorBackend.NPU),
       plan.first(),
     )
-    assertTrue(plan.contains(LiteRtLmBackendAttempt(AcceleratorBackend.GPU, AcceleratorBackend.CPU)))
-    assertTrue(plan.contains(LiteRtLmBackendAttempt(AcceleratorBackend.CPU, AcceleratorBackend.CPU)))
-    assertEquals(
-      LiteRtLmBackendAttempt(AcceleratorBackend.CPU, null),
-      plan.last(),
-    )
+    assertTrue(LiteRtLmBackendAttempt(AcceleratorBackend.GPU, AcceleratorBackend.GPU) in plan)
+    assertTrue(LiteRtLmBackendAttempt(AcceleratorBackend.CPU, AcceleratorBackend.CPU) in plan)
   }
 
   @Test

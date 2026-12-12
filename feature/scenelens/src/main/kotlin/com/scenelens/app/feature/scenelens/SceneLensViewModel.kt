@@ -31,11 +31,14 @@ class SceneLensViewModel(
   private val enginePreferences: EnginePreferencesRepository,
 ) : ViewModel() {
   private val _uiState = MutableStateFlow(
-    SceneLensUiState(
-      selectedEngine = enginePreferences.selectedEngine.value,
-      selectedBackend = enginePreferences.selectedBackend.value,
-      provisioning = modelRepository.provisioningState.value,
-    ),
+    run {
+      val provisioning = modelRepository.provisioningState.value
+      SceneLensUiState(
+        selectedEngine = enginePreferences.selectedEngine.value,
+        selectedBackend = provisioning.resolveBackend(enginePreferences.selectedBackend.value),
+        provisioning = provisioning,
+      )
+    },
   )
   val uiState: StateFlow<SceneLensUiState> = _uiState.asStateFlow()
   private var analysisJob: Job? = null
@@ -49,12 +52,24 @@ class SceneLensViewModel(
     }
     viewModelScope.launch {
       enginePreferences.selectedBackend.collect { backend ->
-        _uiState.update { it.copy(selectedBackend = backend) }
+        _uiState.update { state ->
+          state.copy(selectedBackend = state.provisioning.resolveBackend(backend))
+        }
       }
     }
     viewModelScope.launch {
       modelRepository.provisioningState.collect { provisioning ->
-        _uiState.update { it.copy(provisioning = provisioning) }
+        val preferred = enginePreferences.selectedBackend.value
+        val resolved = provisioning.resolveBackend(preferred)
+        if (resolved != preferred) {
+          enginePreferences.selectBackend(resolved)
+        }
+        _uiState.update {
+          it.copy(
+            provisioning = provisioning,
+            selectedBackend = resolved,
+          )
+        }
       }
     }
   }
@@ -78,12 +93,14 @@ class SceneLensViewModel(
 
   fun selectEngine(engine: SceneAnalysisEngine) {
     enginePreferences.selectEngine(engine)
-    if (engine != SceneAnalysisEngine.MIRAGE_LITERT_LM) {
+    if (!engine.usesLiteRtLm) {
       questionJob?.cancel()
     }
   }
 
   fun selectBackend(backend: AcceleratorBackend) {
+    val available = _uiState.value.provisioning.availableBackends()
+    if (available.isNotEmpty() && backend !in available) return
     enginePreferences.selectBackend(backend)
   }
 
@@ -134,6 +151,13 @@ class SceneLensViewModel(
         _uiState.update { it.copy(isAnalyzing = false, analysis = result) }
       } catch (cancellation: CancellationException) {
         throw cancellation
+      } catch (_: OutOfMemoryError) {
+        _uiState.update {
+          it.copy(
+            isAnalyzing = false,
+            errorMessage = "Not enough device memory to run this model. Close other apps or choose a smaller model.",
+          )
+        }
       } catch (error: Exception) {
         _uiState.update {
           it.copy(
@@ -151,12 +175,13 @@ class SceneLensViewModel(
 
   fun askQuestion(question: String) {
     val analysis = _uiState.value.analysis ?: return
-    val sceneJson = analysis.rawSceneJson ?: return
+    if (!analysis.supportsSceneQuestions) return
     val trimmed = question.trim()
     if (trimmed.isEmpty()) return
 
     questionJob?.cancel()
-    val backend = _uiState.value.selectedBackend
+    val stateSnapshot = _uiState.value
+    val backend = stateSnapshot.provisioning.resolveBackend(stateSnapshot.selectedBackend)
     questionJob = viewModelScope.launch {
       _uiState.update {
         it.copy(
@@ -170,7 +195,7 @@ class SceneLensViewModel(
       try {
         val builder = StringBuilder()
         askSceneQuestion.ask(
-          sceneJson = sceneJson,
+          sceneJson = analysis.rawSceneJson,
           question = trimmed,
           backend = backend,
           image = analysis.image,
@@ -200,6 +225,15 @@ class SceneLensViewModel(
           )
         }
         throw cancellation
+      } catch (_: OutOfMemoryError) {
+        _uiState.update { state ->
+          state.copy(
+            questionAnswer = state.questionAnswer?.copy(
+              isStreaming = false,
+              errorMessage = "Not enough device memory to run this model. Close other apps or choose a smaller model.",
+            ),
+          )
+        }
       } catch (error: Exception) {
         _uiState.update { state ->
           state.copy(

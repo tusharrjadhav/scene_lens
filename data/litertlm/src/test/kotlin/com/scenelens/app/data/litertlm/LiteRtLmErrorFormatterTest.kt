@@ -35,4 +35,38 @@ class LiteRtLmErrorFormatterTest {
     assertTrue(formatted.contains("Not enough memory"))
     assertTrue(formatted.contains("CPU"))
   }
+
+  @Test
+  fun formatInferenceError_explainsOpenGlDelegateFailureWithoutNativePaths() {
+    val delegateError = RuntimeException(
+      "ERROR: [third_party/odml/litert/ml_drift/delegate/delegate_opengl.cc:217]\n" +
+        "└ UNIMPLEMENTED: CreateSharedMemoryManager is not implemented.",
+    )
+
+    val formatted = LiteRtLmErrorFormatter.formatInferenceError(
+      fileName = "gemma-4-E2B-it.litertlm",
+      error = delegateError,
+    )
+
+    assertTrue(formatted.contains("GPU acceleration is not supported"))
+    assertTrue(formatted.contains("CPU"))
+    assertFalse(formatted.contains("third_party/odml"))
+  }
+
+  @Test
+  fun formatInferenceError_explainsNpuDelegateFailureWithoutNativePaths() {
+    val delegateError = RuntimeException(
+      "ERROR: [third_party/odml/litert/runtime/dispatch/dispatch_delegate.cc:94]\n" +
+        "└ UNAVAILABLE: Failed to load LiteRtDispatch runtime for NPU_BACKEND.",
+    )
+
+    val formatted = LiteRtLmErrorFormatter.formatInferenceError(
+      fileName = "gemma-4-E2B-it.litertlm",
+      error = delegateError,
+    )
+
+    assertTrue(formatted.contains("NPU acceleration is not supported"))
+    assertTrue(formatted.contains("GPU or CPU"))
+    assertFalse(formatted.contains("third_party/odml"))
+  }
 }

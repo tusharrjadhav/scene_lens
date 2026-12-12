@@ -139,7 +139,17 @@ internal fun SceneQuestionCard(
         OutlinedTextField(
           value = promptText,
           onValueChange = { promptText = it },
-          placeholder = { Text(stringResource(R.string.ask_scene_placeholder)) },
+          placeholder = {
+            Text(
+              stringResource(
+                if (isNativeVisionLlm) {
+                  R.string.ask_scene_placeholder_vision
+                } else {
+                  R.string.ask_scene_placeholder
+                },
+              ),
+            )
+          },
           singleLine = false,
           maxLines = 3,
           enabled = questionAnswer?.isStreaming != true,

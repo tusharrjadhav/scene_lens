@@ -25,22 +25,36 @@ internal object ScenePromptFormatter {
       "Mention the main objects, layout or spatial relations, and whether readable text is present. " +
       "Do not invent details absent from the JSON."
 
-  fun buildVisionSummaryPrompt(sceneJson: String): String =
-    "Look directly at the attached image and write a concise 1 to 2 sentence plain-language description for a user listening via text-to-speech. " +
-      "Mention the main subjects, accurate counts when clear, colors or key details, layout, and any readable text. " +
-      "Trust what you see in the image over the optional detector hints below.\n\n" +
-      "Optional Mirage detector hints:\n${sceneJson.trim()}"
+  fun buildVisionSummaryPrompt(sceneJson: String?): String {
+    val trimmedJson = sceneJson?.trim().orEmpty()
+    val base =
+      "Look directly at the attached image and write a concise 1 to 2 sentence plain-language description for a user listening via text-to-speech. " +
+        "Mention the main subjects, accurate counts when clear, colors or key details, layout, and any readable text."
+    return if (trimmedJson.isEmpty()) {
+      base
+    } else {
+      "$base Trust what you see in the image over the optional detector hints below.\n\n" +
+        "Optional Mirage detector hints:\n$trimmedJson"
+    }
+  }
 
   fun buildInitialQuestionPrompt(sceneJson: String, question: String): String =
     "Structured scene JSON from Mirage:\n" +
       "${sceneJson.trim()}\n\n" +
       "Question: ${question.trim()}"
 
-  fun buildVisionInitialQuestionPrompt(sceneJson: String, question: String): String =
-    "Look directly at the attached image to answer the user's question accurately. " +
-      "If the optional Mirage detector hints disagree with the image, trust the image.\n\n" +
-      "Optional Mirage detector hints:\n${sceneJson.trim()}\n\n" +
-      "Question: ${question.trim()}"
+  fun buildVisionInitialQuestionPrompt(sceneJson: String?, question: String): String {
+    val trimmedJson = sceneJson?.trim().orEmpty()
+    return if (trimmedJson.isEmpty()) {
+      "Look directly at the attached image to answer the user's question accurately.\n\n" +
+        "Question: ${question.trim()}"
+    } else {
+      "Look directly at the attached image to answer the user's question accurately. " +
+        "If the optional Mirage detector hints disagree with the image, trust the image.\n\n" +
+        "Optional Mirage detector hints:\n$trimmedJson\n\n" +
+        "Question: ${question.trim()}"
+    }
+  }
 
   fun buildFollowUpQuestionPrompt(question: String): String =
     "Follow-up question about the same scene JSON: ${question.trim()}"

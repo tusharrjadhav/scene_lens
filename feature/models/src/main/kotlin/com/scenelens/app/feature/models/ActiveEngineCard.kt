@@ -16,6 +16,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -37,6 +38,8 @@ import com.scenelens.app.core.ui.R
 import com.scenelens.app.core.ui.SceneLensUiTokens
 import com.scenelens.app.core.ui.badgeResource
 import com.scenelens.app.core.ui.nameResource
+import com.scenelens.app.core.ui.statusLabelResource
+import com.scenelens.app.domain.model.EngineReadiness
 import com.scenelens.app.domain.model.ModelProvisioningState
 import com.scenelens.app.domain.model.SceneAnalysisEngine
 import com.scenelens.app.ui.theme.SceneLensTheme
@@ -48,13 +51,9 @@ fun ActiveEngineCard(
   onOpenSwitcher: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val isReady = provisioning.isEngineReady(selectedEngine)
-  val statusText = when {
-    isReady -> stringResource(R.string.engine_status_ready)
-    selectedEngine != SceneAnalysisEngine.ML_KIT && !provisioning.isMirageNativeAvailable ->
-      stringResource(R.string.engine_status_abi_unsupported)
-    else -> stringResource(R.string.engine_status_setup_needed)
-  }
+  val readiness = provisioning.readiness(selectedEngine)
+  val isReady = readiness == EngineReadiness.READY
+  val statusText = stringResource(readiness.statusLabelResource())
 
   Surface(
     modifier = modifier.fillMaxWidth(),
@@ -154,6 +153,7 @@ internal fun SceneAnalysisEngine.icon(): ImageVector = when (this) {
   SceneAnalysisEngine.ML_KIT -> Icons.Rounded.AutoAwesome
   SceneAnalysisEngine.MIRAGE_CACTUS -> Icons.Rounded.Memory
   SceneAnalysisEngine.MIRAGE_LITERT_LM -> Icons.Rounded.Psychology
+  SceneAnalysisEngine.LITERT_LM -> Icons.Rounded.Visibility
 }
 
 @Preview(showBackground = true)

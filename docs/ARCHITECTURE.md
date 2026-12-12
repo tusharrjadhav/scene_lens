@@ -59,7 +59,7 @@ This module has no dependency on ML Kit, Cactus, LiteRT-LM, CameraX, Compose, or
 ### `:data:litertlm`
 
 - LiteRT-LM Android Kotlin SDK (`litertlm-android:0.20.1`) wrapper (`LiteRtLmTextEngine`)
-- GPU-to-CPU automatic fallback and `<uses-native-library>` declarations for `libOpenCL.so` and `libvndksupport.so`
+- Device and model accelerator capability inspection (`LiteRtLmRuntimeCompatibility`, `LiteRtLmModelInspector`) for CPU, GPU, and NPU with automatic fallback (`NPU -> GPU -> CPU`) and `<uses-native-library>` declarations for `libOpenCL.so` and `libvndksupport.so`
 - Single-thread engine/conversation lifecycle management and streaming `Flow<String>` answers
 - Grounded JSON-only prompt templates (`ScenePromptFormatter`)
 
@@ -67,7 +67,7 @@ This module has no dependency on ML Kit, Cactus, LiteRT-LM, CameraX, Compose, or
 
 - Image decoding, EXIF orientation, and downsampling
 - ML Kit object detection, image labeling, and OCR (`MlKitSceneAnalyzer`)
-- Multi-engine router (`CompositeSceneAnalyzer`) coordinating ML Kit, Mirage, and Mirage + LiteRT-LM while releasing LLM memory when switching back to lighter engines
+- Multi-engine router (`CompositeSceneAnalyzer`) coordinating ML Kit, Mirage, Mirage + LiteRT-LM, and standalone LiteRT-LM Only (direct multimodal vision) while releasing LLM memory when switching back to lighter engines
 - Offline SAF model importer and app-private `files/models/` store (`LocalModelStore`)
 - Persisted engine and accelerator preferences (`SharedPrefsEnginePreferences`)
 
@@ -95,7 +95,7 @@ This module has no dependency on ML Kit, Cactus, LiteRT-LM, CameraX, Compose, or
 ### `:feature:models`
 
 - `ActiveEngineCard` banner for the home screen
-- `ModelSwitcherSheet` modal bottom sheet for switching between ML Kit, Mirage (Cactus), and Mirage + LiteRT-LM, selecting GPU/CPU backend, and importing/removing local `.cact` and `.litertlm` files
+- `ModelSwitcherSheet` modal bottom sheet for switching between ML Kit, Mirage (Cactus), Mirage + LiteRT-LM, and LiteRT-LM Only, selecting CPU/GPU/NPU acceleration based on device and model support, and importing/removing local `.cact` and `.litertlm` files
 
 ### `:feature:results`
 

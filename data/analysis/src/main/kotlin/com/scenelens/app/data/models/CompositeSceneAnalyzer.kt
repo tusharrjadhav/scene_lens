@@ -35,7 +35,8 @@ class CompositeSceneAnalyzer(
     SceneAnalysisEngine.MIRAGE_LITERT_LM -> {
       val mirageResult = analyzeWithMirage(uri, SceneAnalysisEngine.MIRAGE_LITERT_LM)
       val sceneJson = mirageResult.rawSceneJson ?: return mirageResult
-      val backend = enginePreferences.selectedBackend.value
+      val backend = modelRepository.provisioningState.value
+        .resolveBackend(enginePreferences.selectedBackend.value)
       try {
         val summaryResult = liteRtLmEngine.summarizeScene(
           sceneJson = sceneJson,
@@ -66,6 +67,41 @@ class CompositeSceneAnalyzer(
         )
       }
     }
+    SceneAnalysisEngine.LITERT_LM -> analyzeWithLiteRtLmOnly(uri)
+  }
+
+  private suspend fun analyzeWithLiteRtLmOnly(uri: Uri): SceneAnalysis {
+    val model = modelRepository.provisioningState.value.liteRtLmModel
+      ?: error("No .litertlm model is imported yet. Open Models to import a native vision .litertlm model (such as Gemma 4 E2B).")
+    require(model.supportsNativeVision) {
+      "${model.fileName} is text-only. LiteRT-LM Only requires a native vision model (such as Gemma 4 E2B), or switch to Mirage + LiteRT-LM."
+    }
+
+    val bitmap = imageDecoder.decode(uri, targetLongSide = LITERT_LM_DECODE_LONG_SIDE)
+    val backend = modelRepository.provisioningState.value
+      .resolveBackend(enginePreferences.selectedBackend.value)
+    val summaryResult = liteRtLmEngine.summarizeScene(
+      sceneJson = null,
+      backend = backend,
+      image = bitmap,
+    )
+    check(summaryResult.usedNativeVision && summaryResult.summary.isNotBlank()) {
+      "LiteRT-LM could not generate a direct vision description for this image."
+    }
+
+    return SceneAnalysis(
+      image = bitmap,
+      summary = summaryResult.summary,
+      details = listOf(
+        "Analyzed directly from the image by local LiteRT-LM vision model (${model.fileName}) without Mirage.",
+        "Ask follow-up questions below to inspect object counts, colors, visible text, or fine details.",
+      ),
+      recognizedText = null,
+      items = emptyList(),
+      engineUsed = SceneAnalysisEngine.LITERT_LM,
+      rawSceneJson = null,
+      usedNativeVisionLlm = true,
+    )
   }
 
   private suspend fun analyzeWithMirage(
@@ -90,5 +126,6 @@ class CompositeSceneAnalyzer(
     // Mirage encodes onto a 512px canvas and crops text lines from the source image;
     // 1024px preserves OCR clarity while keeping RGB888 transfer fast and low-memory.
     const val MIRAGE_DECODE_LONG_SIDE = 1024
+    const val LITERT_LM_DECODE_LONG_SIDE = 1024
   }
 }

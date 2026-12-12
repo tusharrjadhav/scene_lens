@@ -3,6 +3,7 @@ package com.scenelens.app.di
 import android.content.Context
 import com.scenelens.app.data.image.BitmapImageDecoder
 import com.scenelens.app.data.litertlm.LiteRtLmModelInspector
+import com.scenelens.app.data.litertlm.LiteRtLmRuntimeCompatibility
 import com.scenelens.app.data.litertlm.LiteRtLmTextEngine
 import com.scenelens.app.data.mirage.CactusMirageEngine
 import com.scenelens.app.data.mlkit.MlKitSceneAnalyzer
@@ -29,7 +30,8 @@ class DefaultAppContainer(context: Context) : AppContainer {
   override val modelRepository: ModelRepository = LocalModelStore(
     context = appContext,
     isMirageNativeAvailable = { mirageEngine.isNativeAvailable },
-    liteRtLmSupportsVision = LiteRtLmModelInspector::supportsNativeVision,
+    inspectLiteRtLmModel = LiteRtLmModelInspector::inspectMetadata,
+    detectDeviceAccelerators = { LiteRtLmRuntimeCompatibility.detectDeviceCapabilities(appContext) },
   )
 
   override val enginePreferencesRepository: EnginePreferencesRepository =
