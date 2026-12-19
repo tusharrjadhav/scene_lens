@@ -4,6 +4,8 @@ SceneLens is a privacy-first Android visual assistant built with Kotlin and Jetp
 
 The project deliberately has no `INTERNET` permission. No account, image upload, telemetry, or cloud inference is required.
 
+![SceneLens detecting three apples on a phone, alongside its on-device AI engines and LiteRT-LM acceleration options](docs/images/scenelens-overview.png)
+
 ## Architecture Overview
 
 ```mermaid
@@ -95,6 +97,12 @@ flowchart LR
 - `48dp`+ controls, heading semantics, live-region progress, and descriptive labels
 - Camera captures deleted from app-private cache after analysis
 - Device backups and image-data transfer disabled
+
+## Tech stack
+
+<p align="center">
+  <img src="docs/images/scenelens-tech-stack.png" width="600" alt="SceneLens Android stack: Kotlin, Jetpack Compose, CameraX, ML Kit, Mirage with Cactus, LiteRT-LM, hardware acceleration, and build and testing tools">
+</p>
 
 ## Product documents
 
